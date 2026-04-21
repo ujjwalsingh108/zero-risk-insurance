@@ -22,7 +22,7 @@ const ProfileTab: React.FC = () => (
       </Avatar>
       <div>
         <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--c-text-1)' }}>Admin User</div>
-        <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginBottom: 8 }}>admin@ioga.mu · Administrator</div>
+        <div style={{ fontSize: 13, color: 'var(--c-text-3)', marginBottom: 8 }}>admin@zerorisk.mu · Administrator</div>
         <Upload showUploadList={false}>
           <Button size="small" icon={<UploadOutlined />} style={{ borderRadius: 8 }}>Change Photo</Button>
         </Upload>
@@ -37,7 +37,7 @@ const ProfileTab: React.FC = () => (
         <Input />
       </Form.Item>
     </div>
-    <Form.Item label="Email Address" name="email" initialValue="admin@ioga.mu">
+    <Form.Item label="Email Address" name="email" initialValue="admin@zerorisk.mu">
       <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} />
     </Form.Item>
     <Form.Item label="Phone Number" name="phone" initialValue="+230 5 123 4567">

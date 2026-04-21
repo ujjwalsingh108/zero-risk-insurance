@@ -50,7 +50,7 @@ const RBAC: React.FC = () => {
       <div className="page-header-row">
         <div>
           <div className="page-title">RBAC — Roles &amp; Permissions</div>
-          <div className="page-subtitle">Role-based access control for IOGA platform users</div>
+          <div className="page-subtitle">Role-based access control for Zero-Risk Insurance platform users</div>
         </div>
         <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: 8, height: 40 }}>New Role</Button>
       </div>

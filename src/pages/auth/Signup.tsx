@@ -26,10 +26,9 @@ const Signup: React.FC = () => {
     <div className="auth-shell">
       <div className="auth-left">
         <div className="auth-logo-wrap">
-          <div className="auth-logo-icon">IO</div>
+          <div className="auth-logo-icon">ZR</div>
           <div>
-            <div className="auth-logo-name">IOGA</div>
-            <div className="auth-logo-sub">Indian Ocean General Assurance Ltd.</div>
+            <div className="auth-logo-name">Zero-Risk Insurance</div>
           </div>
         </div>
         <div className="auth-tagline">
@@ -65,7 +64,7 @@ const Signup: React.FC = () => {
                 </Form.Item>
               </div>
               <Form.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
-                <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="priya@ioga.mu" />
+                <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="priya@zerorisk.mu" />
               </Form.Item>
               <Form.Item label="Phone number" name="phone" rules={[{ required: true }]}>
                 <Input prefix={<PhoneOutlined style={{ color: '#94A3B8' }} />} addonBefore="+230" placeholder="5 123 4567" />

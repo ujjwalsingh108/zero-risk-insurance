@@ -8,8 +8,8 @@ import { Badge, Dropdown, Button } from 'antd';
 import type { MenuProps } from 'antd';
 
 const breadcrumbMap: Record<string, string[]> = {
-  '/dashboard':    ['IOGA', 'Dashboard'],
-  '/crm':          ['IOGA', 'CRM'],
+  '/dashboard':    ['Zero-Risk Insurance', 'Dashboard'],
+  '/crm':          ['Zero-Risk Insurance', 'CRM'],
   '/policies':     ['Underwriting', 'Policies'],
   '/policies/new': ['Underwriting', 'Policies', 'New Policy'],
   '/motor':        ['Underwriting', 'Motor Insurance'],
@@ -75,7 +75,7 @@ const TopNav: React.FC = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
 
-  const crumbs = breadcrumbMap[location.pathname] ?? ['IOGA'];
+  const crumbs = breadcrumbMap[location.pathname] ?? ['Zero-Risk Insurance'];
 
   const handleProfileAction: MenuProps['onClick'] = ({ key }) => {
     if (key === 'logout')   navigate('/login');

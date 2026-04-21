@@ -20,10 +20,9 @@ const Login: React.FC = () => {
       {/* Left – branded panel */}
       <div className="auth-left">
         <div className="auth-logo-wrap">
-          <div className="auth-logo-icon">IO</div>
+          <div className="auth-logo-icon">ZR</div>
           <div>
-            <div className="auth-logo-name">IOGA</div>
-            <div className="auth-logo-sub">Indian Ocean General Assurance Ltd.</div>
+            <div className="auth-logo-name">Zero-Risk Insurance</div>
           </div>
         </div>
 
@@ -66,7 +65,7 @@ const Login: React.FC = () => {
       {/* Right – form */}
       <div className="auth-right">
         <div className="auth-form-title">Welcome back 👋</div>
-        <div className="auth-form-sub">Sign in to your IOGA account to continue</div>
+        <div className="auth-form-sub">Sign in to your Zero-Risk Insurance account to continue</div>
 
         <Form layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
           <Form.Item
@@ -74,7 +73,7 @@ const Login: React.FC = () => {
             name="email"
             rules={[{ required: true, type: 'email', message: 'Enter a valid email' }]}
           >
-            <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="admin@ioga.mu" />
+            <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="admin@zerorisk.mu" />
           </Form.Item>
 
           <Form.Item
@@ -132,7 +131,7 @@ const Login: React.FC = () => {
 
         <div style={{ marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--c-border)', textAlign: 'center' }}>
           <p style={{ fontSize: 12, color: 'var(--c-text-4)', lineHeight: 1.8 }}>
-            By signing in you agree to IOGA's{' '}
+            By signing in you agree to Zero-Risk Insurance's{' '}
             <a href="#" style={{ color: 'var(--c-primary)' }}>Terms of Service</a>{' '}
             and{' '}
             <a href="#" style={{ color: 'var(--c-primary)' }}>Privacy Policy</a>.

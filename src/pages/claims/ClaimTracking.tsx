@@ -33,7 +33,7 @@ const claimsData = [
     statusPct: 35,
     handler: 'A. Ramgopal · +230 5 876 5432',
     timeline: [
-      { label: 'Claim Submitted',    date: '02 Apr 2026 · 08:00',  status: 'done',    desc: 'Filed via IOGA portal' },
+      { label: 'Claim Submitted',    date: '02 Apr 2026 · 08:00',  status: 'done',    desc: 'Filed via Zero-Risk Insurance portal' },
       { label: 'Assigned to Handler',date: '02 Apr 2026 · 09:30',  status: 'done',    desc: 'Assigned to A. Ramgopal — Property Claims' },
       { label: 'Site Inspection',    date: '08 Apr 2026 · 11:00',  status: 'active',  desc: 'Scheduled for on-site assessment' },
       { label: 'Assessment Done',    date: 'Pending',               status: 'pending', desc: 'Awaiting surveyor report' },

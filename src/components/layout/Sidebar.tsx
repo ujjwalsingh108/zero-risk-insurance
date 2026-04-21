@@ -131,7 +131,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
         <div className="sidebar-logo-icon">IO</div>
         {!collapsed && (
           <div className="sidebar-logo-text">
-            <span className="sidebar-logo-name">IOGA</span>
+            <span className="sidebar-logo-name">Zero-Risk Insurance</span>
             <span className="sidebar-logo-sub">Indian Ocean Gen. Assurance</span>
           </div>
         )}

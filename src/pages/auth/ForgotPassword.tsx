@@ -17,10 +17,9 @@ export const ForgotPassword: React.FC = () => {
     <div className="auth-shell">
       <div className="auth-left">
         <div className="auth-logo-wrap">
-          <div className="auth-logo-icon">IO</div>
+          <div className="auth-logo-icon">ZR</div>
           <div>
-            <div className="auth-logo-name">IOGA</div>
-            <div className="auth-logo-sub">Indian Ocean General Assurance Ltd.</div>
+            <div className="auth-logo-name">Zero-Risk Insurance</div>
           </div>
         </div>
         <div className="auth-tagline">
@@ -44,7 +43,7 @@ export const ForgotPassword: React.FC = () => {
 
             <Form layout="vertical" onFinish={onFinish} requiredMark={false} size="large" style={{ marginTop: 32 }}>
               <Form.Item label="Email address" name="email" rules={[{ required: true, type: 'email' }]}>
-                <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="admin@ioga.mu" />
+                <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="admin@zerorisk.mu" />
               </Form.Item>
               <Form.Item>
                 <Button type="primary" htmlType="submit" loading={loading} block style={{ height: 44, borderRadius: 10, fontSize: 15 }}>
@@ -101,10 +100,9 @@ export const OTPVerification: React.FC = () => {
     <div className="auth-shell">
       <div className="auth-left">
         <div className="auth-logo-wrap">
-          <div className="auth-logo-icon">IO</div>
+          <div className="auth-logo-icon">ZR</div>
           <div>
-            <div className="auth-logo-name">IOGA</div>
-            <div className="auth-logo-sub">Indian Ocean General Assurance Ltd.</div>
+            <div className="auth-logo-name">Zero-Risk Insurance</div>
           </div>
         </div>
         <div className="auth-tagline">
