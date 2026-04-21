@@ -1,0 +1,143 @@
+import React, { useState } from 'react';
+import { Button, Switch, Tag } from 'antd';
+import { PlusOutlined, UserOutlined } from '@ant-design/icons';
+
+const roles = [
+  {
+    name: 'Super Admin',
+    desc: 'Full system access — all modules, all actions',
+    color: '#DC2626',
+    users: ['Admin User'],
+    perms: ['Policy CRUD', 'Claims CRUD', 'User Mgmt', 'Finance', 'Settings', 'Reports', 'Audit Logs'],
+  },
+  {
+    name: 'Underwriter',
+    desc: 'Policy creation, quotes, endorsements',
+    color: '#2563EB',
+    users: ['S. Mootien', 'A. Ramgopal'],
+    perms: ['Policy CRUD', 'Motor Quotes', 'Non-Motor Quotes', 'Customer View'],
+  },
+  {
+    name: 'Claims Handler',
+    desc: 'Manage and process claims',
+    color: '#D97706',
+    users: ['P. Ramkhelawon'],
+    perms: ['Claims CRUD', 'Policy View', 'Customer View', 'Documents'],
+  },
+  {
+    name: 'Finance Officer',
+    desc: 'Payments, collections, financial reports',
+    color: '#059669',
+    users: ['F. Lagesse'],
+    perms: ['Payments View', 'Payments Edit', 'Reports', 'Policy View'],
+  },
+  {
+    name: 'Agent / Broker',
+    desc: 'External agent — limited policy and client access',
+    color: '#7C3AED',
+    users: [],
+    perms: ['Policy View', 'Quotes', 'Customer View'],
+  },
+];
+
+const permSet = ['Policy CRUD', 'Policy View', 'Claims CRUD', 'Claims View', 'User Mgmt', 'Finance', 'Payments View', 'Payments Edit', 'Motor Quotes', 'Non-Motor Quotes', 'Settings', 'Reports', 'Audit Logs', 'Documents', 'Customer View', 'Quotes'];
+
+const RBAC: React.FC = () => {
+  const [selected, setSelected] = useState(roles[0]);
+
+  return (
+    <>
+      <div className="page-header-row">
+        <div>
+          <div className="page-title">RBAC — Roles &amp; Permissions</div>
+          <div className="page-subtitle">Role-based access control for IOGA platform users</div>
+        </div>
+        <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: 8, height: 40 }}>New Role</Button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16 }}>
+        {/* Role list */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {roles.map(r => (
+            <div
+              key={r.name}
+              onClick={() => setSelected(r)}
+              style={{
+                background: selected.name === r.name ? 'var(--c-primary-50)' : 'var(--c-surface)',
+                border: `1px solid ${selected.name === r.name ? 'var(--c-primary-200)' : 'var(--c-border)'}`,
+                borderRadius: 'var(--r-lg)',
+                padding: '14px 16px',
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                <div style={{ width: 10, height: 10, borderRadius: '50%', background: r.color, flexShrink: 0 }} />
+                <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--c-text-1)' }}>{r.name}</span>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--c-text-3)', marginBottom: 8, paddingLeft: 20 }}>{r.desc}</div>
+              <div style={{ paddingLeft: 20, fontSize: 12, color: 'var(--c-text-4)' }}>
+                <UserOutlined style={{ marginRight: 4 }} />
+                {r.users.length === 0 ? 'No users assigned' : `${r.users.length} user${r.users.length > 1 ? 's' : ''}`}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Permission matrix */}
+        <div className="section-card">
+          <div className="sc-header" style={{ borderBottom: '1px solid var(--c-border)' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                <div style={{ width: 12, height: 12, borderRadius: '50%', background: selected.color }} />
+                <div className="sc-title">{selected.name}</div>
+              </div>
+              <div className="sc-subtitle">{selected.desc}</div>
+            </div>
+            <Button style={{ borderRadius: 8 }}>Edit Role</Button>
+          </div>
+
+          <div style={{ padding: '16px 24px' }}>
+            {selected.users.length > 0 && (
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-text-2)', marginBottom: 10 }}>Assigned Users</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {selected.users.map(u => (
+                    <Tag key={u} color="blue" style={{ borderRadius: 99, fontWeight: 600 }}>{u}</Tag>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-text-2)', marginBottom: 12 }}>Permission Matrix</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 0 }}>
+              {permSet.map((perm, i) => {
+                const enabled = selected.perms.includes(perm);
+                return (
+                  <div
+                    key={perm}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 16px',
+                      borderBottom: '1px solid var(--c-border)',
+                      borderRight: i % 2 === 0 ? '1px solid var(--c-border)' : 'none',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--c-text-1)' }}>{perm}</div>
+                    </div>
+                    <Switch size="small" checked={enabled} disabled />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+};
+
+export default RBAC;
