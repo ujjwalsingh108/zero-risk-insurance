@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   SearchOutlined, BellOutlined, QuestionCircleOutlined,
   SettingOutlined, UserOutlined, LogoutOutlined, PlusOutlined,
+  MenuOutlined,
 } from '@ant-design/icons';
 import { Badge, Dropdown, Button } from 'antd';
 import type { MenuProps } from 'antd';
@@ -70,7 +71,7 @@ const profileItems: MenuProps['items'] = [
   { key: 'logout',   label: 'Sign Out',    icon: <LogoutOutlined />, danger: true },
 ];
 
-const TopNav: React.FC = () => {
+const TopNav: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -86,6 +87,15 @@ const TopNav: React.FC = () => {
   return (
     <header className="topnav">
       <div className="topnav-left">
+        {/* Hamburger — only visible on mobile via CSS */}
+        <button
+          className="topnav-hamburger topnav-icon-btn"
+          onClick={onMenuToggle}
+          aria-label="Toggle menu"
+        >
+          <MenuOutlined style={{ fontSize: 18 }} />
+        </button>
+
         {/* Breadcrumb */}
         <nav className="topnav-breadcrumb">
           {crumbs.map((crumb, idx) => (

@@ -98,9 +98,11 @@ const navConfig: NavSection[] = [
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
+  mobileOpen?: boolean;
+  isMobile?: boolean;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
+const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = false, isMobile = false }) => {
   const navigate  = useNavigate();
   const location  = useLocation();
   const [openMenus, setOpenMenus] = useState<Set<string>>(new Set(['policies', 'claims']));
@@ -125,7 +127,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
   ];
 
   return (
-    <aside className={`sidebar${collapsed ? ' collapsed' : ''}`}>
+    <aside className={[
+      'sidebar',
+      !isMobile && collapsed ? 'collapsed' : '',
+      isMobile && mobileOpen  ? 'mobile-open' : '',
+    ].filter(Boolean).join(' ')}>
       {/* Logo */}
       <div className="sidebar-logo">
         <div className="sidebar-logo-icon">IO</div>
