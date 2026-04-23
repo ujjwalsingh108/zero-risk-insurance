@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { Badge, Dropdown, Button } from 'antd';
 import type { MenuProps } from 'antd';
+import { clearAuthSession } from '../../api';
 
 const breadcrumbMap: Record<string, string[]> = {
   '/dashboard':    ['Zero-Risk Insurance', 'Dashboard'],
@@ -79,7 +80,10 @@ const TopNav: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => {
   const crumbs = breadcrumbMap[location.pathname] ?? ['Zero-Risk Insurance'];
 
   const handleProfileAction: MenuProps['onClick'] = ({ key }) => {
-    if (key === 'logout')   navigate('/login');
+    if (key === 'logout') {
+      clearAuthSession();
+      navigate('/login');
+    }
     if (key === 'settings') navigate('/settings');
     if (key === 'profile')  navigate('/settings');
   };

@@ -1,18 +1,35 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Checkbox, Divider } from 'antd';
+import { Form, Input, Button, Checkbox, Divider, message } from 'antd';
 import {
   LockOutlined, MailOutlined, EyeOutlined, EyeInvisibleOutlined,
   SafetyCertificateOutlined, FileTextOutlined, TeamOutlined,
 } from '@ant-design/icons';
+import { login, setAuthSession } from '../../api';
+
+interface LoginValues {
+  email: string;
+  password: string;
+}
 
 const Login: React.FC = () => {
   const navigate  = useNavigate();
   const [loading, setLoading] = useState(false);
 
-  const onFinish = () => {
+  const onFinish = async (values: LoginValues) => {
     setLoading(true);
-    setTimeout(() => { setLoading(false); navigate('/dashboard'); }, 1200);
+
+    try {
+      const response = await login(values.email, values.password);
+      setAuthSession(response);
+      message.success('Signed in successfully');
+      navigate('/dashboard');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unable to sign in';
+      message.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -115,7 +132,7 @@ const Login: React.FC = () => {
 
         <Button
           block
-          onClick={onFinish}
+          onClick={() => message.info('Sign in with your backend API credentials')}
           style={{
             height: 44, borderRadius: 10, borderColor: 'var(--c-border)',
             fontSize: 14, fontWeight: 600, color: 'var(--c-text-2)',

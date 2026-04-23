@@ -1,20 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Table, Button, Input, Select, Tag, Avatar, Dropdown, Tabs } from 'antd';
+import { Table, Button, Input, Select, Tag, Avatar, Dropdown, Tabs, Alert } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   SearchOutlined, PlusOutlined, DownloadOutlined, FilterOutlined,
   EllipsisOutlined, EyeOutlined, EditOutlined, DeleteOutlined,
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
+import { fetchPolicies, toNumber } from '../../api';
+import type { Policy } from '../../api/types';
 
 const { Option } = Select;
 
-interface Policy {
+interface UiPolicy {
   key: string;
   id: string;
   client: string;
-  type: string;
+  type: 'Motor' | 'Property' | 'Health' | 'Commercial' | 'Life';
   subtype: string;
   premium: number;
   sumInsured: number;
@@ -24,30 +26,61 @@ interface Policy {
   agent: string;
 }
 
-const policies: Policy[] = [
-  { key: '1',  id: 'POL-2847', client: 'Rajesh Patel',           type: 'Motor',    subtype: 'Comprehensive',    premium: 28500,  sumInsured: 850000,  status: 'active',    startDate: '01 Jan 2026', expiry: '31 Dec 2026', agent: 'A. Kumar' },
-  { key: '2',  id: 'POL-2846', client: 'Marie Dupont',           type: 'Property', subtype: 'Building & Contents', premium: 45200, sumInsured: 4500000, status: 'active',  startDate: '01 Mar 2025', expiry: '28 Feb 2026', agent: 'S. Bhurtun' },
-  { key: '3',  id: 'POL-2845', client: 'Anish Goorah',           type: 'Motor',    subtype: 'Third Party',      premium: 9800,   sumInsured: 0,        status: 'pending',   startDate: '15 Mar 2026', expiry: '14 Mar 2027', agent: 'A. Kumar' },
-  { key: '4',  id: 'POL-2844', client: 'Priya Ramkhelawon',      type: 'Health',   subtype: 'Individual',       premium: 67000,  sumInsured: 2000000, status: 'active',    startDate: '01 Jul 2025', expiry: '30 Jun 2026', agent: 'M. Sobrun' },
-  { key: '5',  id: 'POL-2843', client: 'Jean-Claude Rivet',      type: 'Marine',   subtype: 'Cargo',            premium: 120000, sumInsured: 8000000, status: 'expired',   startDate: '11 Jan 2025', expiry: '10 Jan 2026', agent: 'S. Bhurtun' },
-  { key: '6',  id: 'POL-2842', client: 'Sunita Ramsamy',         type: 'Travel',   subtype: 'Annual Multi-trip',premium: 12500,  sumInsured: 500000,  status: 'active',    startDate: '01 Apr 2026', expiry: '31 Mar 2027', agent: 'M. Sobrun' },
-  { key: '7',  id: 'POL-2841', client: 'Dev Boodhun',            type: 'Motor',    subtype: 'Comprehensive',    premium: 34200,  sumInsured: 1200000, status: 'active',    startDate: '01 Feb 2026', expiry: '31 Jan 2027', agent: 'A. Kumar' },
-  { key: '8',  id: 'POL-2840', client: 'Leela Narrainen',        type: 'Property', subtype: 'Commercial',       premium: 88000,  sumInsured: 12000000,status: 'active',    startDate: '01 Jan 2026', expiry: '31 Dec 2026', agent: 'S. Bhurtun' },
-  { key: '9',  id: 'POL-2839', client: 'François Lagesse',       type: 'Health',   subtype: 'Family',           premium: 145000, sumInsured: 5000000, status: 'cancelled', startDate: '01 Aug 2025', expiry: '31 Jul 2026', agent: 'M. Sobrun' },
-  { key: '10', id: 'POL-2838', client: 'Asha Seewoodharry',      type: 'Motor',    subtype: 'Third Party',      premium: 8500,   sumInsured: 0,        status: 'active',    startDate: '15 Oct 2025', expiry: '14 Oct 2026', agent: 'A. Kumar' },
-];
-
-const typeColors: Record<string, string> = {
-  Motor: 'blue', Property: 'green', Health: 'purple', Marine: 'orange', Travel: 'cyan',
+const policyTypeMap: Record<Policy['type'], UiPolicy['type']> = {
+  AUTO: 'Motor',
+  HOME: 'Property',
+  HEALTH: 'Health',
+  COMMERCIAL: 'Commercial',
+  LIFE: 'Life',
 };
 
-const statusBadge = (status: Policy['status']) => {
+const policySubtypeMap: Record<Policy['type'], string> = {
+  AUTO: 'Auto Cover',
+  HOME: 'Home Cover',
+  HEALTH: 'Health Cover',
+  COMMERCIAL: 'Business Cover',
+  LIFE: 'Life Cover',
+};
+
+const policyStatusMap: Record<Policy['status'], UiPolicy['status']> = {
+  ACTIVE: 'active',
+  PENDING: 'pending',
+  EXPIRED: 'expired',
+  CANCELLED: 'cancelled',
+};
+
+const formatDate = (iso: string): string =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+const toUiPolicy = (policy: Policy): UiPolicy => ({
+  key: policy.id,
+  id: policy.policyNumber,
+  client: `${policy.holder.firstName} ${policy.holder.lastName}`.trim(),
+  type: policyTypeMap[policy.type],
+  subtype: policySubtypeMap[policy.type],
+  premium: toNumber(policy.premiumAmount),
+  sumInsured: toNumber(policy.coverageAmount),
+  status: policyStatusMap[policy.status],
+  startDate: formatDate(policy.startDate),
+  expiry: formatDate(policy.endDate),
+  agent: 'Unassigned',
+});
+
+const typeColors: Record<UiPolicy['type'], string> = {
+  Motor: 'blue', Property: 'green', Health: 'purple', Commercial: 'orange', Life: 'cyan',
+};
+
+const statusBadge = (status: UiPolicy['status']) => {
   const map = { active: 'badge-active', pending: 'badge-pending', expired: 'badge-expired', cancelled: 'badge-cancelled' };
   const labels = { active: 'Active', pending: 'Pending', expired: 'Expired', cancelled: 'Cancelled' };
   return <span className={`badge ${map[status]}`}>{labels[status]}</span>;
 };
 
-const rowMenu = (_record: Policy): MenuProps => ({
+const rowMenu = (_record: UiPolicy): MenuProps => ({
   items: [
     { key: 'view',   label: 'View Detail',   icon: <EyeOutlined /> },
     { key: 'edit',   label: 'Edit Policy',   icon: <EditOutlined /> },
@@ -63,15 +96,36 @@ const PolicyList: React.FC = () => {
   const [search, setSearch]   = useState('');
   const [typeFilter, setType] = useState<string | undefined>();
   const [activeTab, setTab]   = useState('all');
+  const [policies, setPolicies] = useState<UiPolicy[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const filtered = policies.filter(p => {
+  useEffect(() => {
+    const loadPolicies = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const data = await fetchPolicies();
+        setPolicies(data.map(toUiPolicy));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load policies');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadPolicies();
+  }, []);
+
+  const filtered = useMemo(() => policies.filter(p => {
     const matchTab  = activeTab === 'all' || p.status === activeTab;
     const matchType = !typeFilter || p.type === typeFilter;
     const matchSrch = !search || p.client.toLowerCase().includes(search.toLowerCase()) || p.id.includes(search);
     return matchTab && matchType && matchSrch;
-  });
+  }), [activeTab, policies, search, typeFilter]);
 
-  const columns: ColumnsType<Policy> = [
+  const columns: ColumnsType<UiPolicy> = [
     {
       title: 'Policy ID', dataIndex: 'id', key: 'id',
       render: (v, r) => (
@@ -98,7 +152,7 @@ const PolicyList: React.FC = () => {
     },
     {
       title: 'Type', dataIndex: 'type', key: 'type',
-      render: (v, r) => (
+      render: (v: UiPolicy['type'], r) => (
         <div>
           <Tag color={typeColors[v]} style={{ borderRadius: 99, fontWeight: 600, marginBottom: 2 }}>{v}</Tag>
           <div style={{ fontSize: 11, color: 'var(--c-text-4)' }}>{r.subtype}</div>
@@ -177,7 +231,7 @@ const PolicyList: React.FC = () => {
             onChange={setType}
             style={{ width: 160, borderRadius: 8 }}
           >
-            {['Motor', 'Property', 'Health', 'Marine', 'Travel'].map(t => (
+            {['Motor', 'Property', 'Health', 'Commercial', 'Life'].map(t => (
               <Option key={t} value={t}>{t}</Option>
             ))}
           </Select>
@@ -186,6 +240,17 @@ const PolicyList: React.FC = () => {
             {filtered.length} of {policies.length} policies
           </div>
         </div>
+
+        {error && (
+          <div style={{ padding: '10px 20px 0' }}>
+            <Alert
+              type="error"
+              showIcon
+              message="Failed to load policies"
+              description={error}
+            />
+          </div>
+        )}
 
         <Tabs
           activeKey={activeTab}
@@ -199,6 +264,7 @@ const PolicyList: React.FC = () => {
           dataSource={filtered}
           columns={columns}
           rowKey="key"
+          loading={loading}
           pagination={{ pageSize: 8, showSizeChanger: false, showTotal: (t) => `${t} results` }}
           size="small"
           scroll={{ x: 900 }}

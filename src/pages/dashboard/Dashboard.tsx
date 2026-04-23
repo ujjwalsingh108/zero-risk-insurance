@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Table, Tag, Avatar } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -11,6 +11,8 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie, Cell,
 } from 'recharts';
+import { fetchPolicies, toNumber } from '../../api';
+import type { Policy as ApiPolicy } from '../../api/types';
 
 /* ─── Mock data ──────────────────────────────────── */
 const revenueData = [
@@ -46,13 +48,37 @@ interface Policy {
   expiry: string;
 }
 
-const recentPolicies: Policy[] = [
-  { key: '1', id: 'POL-2847', client: 'Rajesh Patel',      type: 'Motor',    premium: 28500,  status: 'active',  expiry: '31 Dec 2026' },
-  { key: '2', id: 'POL-2846', client: 'Marie Dupont',      type: 'Property', premium: 45200,  status: 'active',  expiry: '28 Feb 2026' },
-  { key: '3', id: 'POL-2845', client: 'Anish Goorah',      type: 'Motor',    premium: 19800,  status: 'pending', expiry: '15 Mar 2026' },
-  { key: '4', id: 'POL-2844', client: 'Priya Ramkhelawon', type: 'Health',   premium: 67000,  status: 'active',  expiry: '30 Jun 2026' },
-  { key: '5', id: 'POL-2843', client: 'Jean-Claude Rivet', type: 'Marine',   premium: 120000, status: 'expired', expiry: '10 Jan 2026' },
-];
+const typeMap: Record<ApiPolicy['type'], string> = {
+  AUTO: 'Motor',
+  HOME: 'Property',
+  HEALTH: 'Health',
+  COMMERCIAL: 'Commercial',
+  LIFE: 'Life',
+};
+
+const statusMap: Record<ApiPolicy['status'], Policy['status']> = {
+  ACTIVE: 'active',
+  PENDING: 'pending',
+  EXPIRED: 'expired',
+  CANCELLED: 'expired',
+};
+
+const formatDate = (iso: string): string =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+const toRecentPolicy = (policy: ApiPolicy): Policy => ({
+  key: policy.id,
+  id: policy.policyNumber,
+  client: `${policy.holder.firstName} ${policy.holder.lastName}`.trim(),
+  type: typeMap[policy.type],
+  premium: toNumber(policy.premiumAmount),
+  status: statusMap[policy.status],
+  expiry: formatDate(policy.endDate),
+});
 
 const activities = [
   { id: 1, emoji: '📄', color: '#EFF6FF', title: 'Policy POL-2847 created',      desc: 'Motor policy for Rajesh Patel — MUR 28,500/yr', time: '2 min ago' },
@@ -100,6 +126,28 @@ const columns: ColumnsType<Policy> = [
 /* ─── Component ──────────────────────────────────── */
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
+  const [recentPolicies, setRecentPolicies] = useState<Policy[]>([]);
+  const [loadingRecentPolicies, setLoadingRecentPolicies] = useState(false);
+
+  useEffect(() => {
+    const loadRecentPolicies = async () => {
+      setLoadingRecentPolicies(true);
+      try {
+        const policies = await fetchPolicies();
+        const recent = [...policies]
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, 5)
+          .map(toRecentPolicy);
+        setRecentPolicies(recent);
+      } catch {
+        setRecentPolicies([]);
+      } finally {
+        setLoadingRecentPolicies(false);
+      }
+    };
+
+    void loadRecentPolicies();
+  }, []);
 
   return (
     <>
@@ -240,6 +288,7 @@ const Dashboard: React.FC = () => {
             dataSource={recentPolicies}
             columns={columns}
             pagination={false}
+            loading={loadingRecentPolicies}
             size="small"
             style={{ borderRadius: 0 }}
           />

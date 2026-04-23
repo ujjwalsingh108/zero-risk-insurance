@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Table, Tag, Tabs, Input } from 'antd';
+import { Button, Table, Tag, Tabs, Input, Alert } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   PlusOutlined, SearchOutlined, HomeOutlined, HeartOutlined,
   GlobalOutlined, ApiOutlined, EllipsisOutlined,
 } from '@ant-design/icons';
+import { fetchPolicies, toNumber } from '../../api';
+import type { Policy } from '../../api/types';
 
 interface NMPolicy {
   key: string;
@@ -19,15 +21,38 @@ interface NMPolicy {
   expiry: string;
 }
 
-const policies: NMPolicy[] = [
-  { key: '1', id: 'NM-4401', client: 'Marie Dupont',           category: 'property',    subtype: 'Building & Contents',    sumInsured: 4500000, premium: 45200,  status: 'active',  expiry: '28 Feb 2027' },
-  { key: '2', id: 'NM-4402', client: 'Leela Narrainen',        category: 'property',    subtype: 'Commercial Property',    sumInsured: 12000000,premium: 88000,  status: 'active',  expiry: '31 Dec 2026' },
-  { key: '3', id: 'NM-4403', client: 'Priya Ramkhelawon',      category: 'health',      subtype: 'Individual Medical',     sumInsured: 2000000, premium: 67000,  status: 'active',  expiry: '30 Jun 2026' },
-  { key: '4', id: 'NM-4404', client: 'François Lagesse',        category: 'health',      subtype: 'Family Floater',         sumInsured: 5000000, premium: 145000, status: 'pending', expiry: '31 Jul 2026' },
-  { key: '5', id: 'NM-4405', client: 'Sunita Ramsamy',         category: 'travel',      subtype: 'Annual Multi-Trip',      sumInsured: 500000,  premium: 12500,  status: 'active',  expiry: '31 Mar 2027' },
-  { key: '6', id: 'NM-4406', client: 'Jean-Claude Rivet',      category: 'marine',      subtype: 'Cargo — Import',         sumInsured: 8000000, premium: 120000, status: 'expired', expiry: '10 Jan 2026' },
-  { key: '7', id: 'NM-4407', client: 'Arun Kumar Industries',  category: 'engineering', subtype: 'Contractors All Risk',   sumInsured: 25000000,premium: 210000, status: 'active',  expiry: '30 Sep 2026' },
-];
+const formatDate = (iso: string): string =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+const mapCategory = (type: Policy['type']): NMPolicy['category'] => {
+  if (type === 'HOME') return 'property';
+  if (type === 'HEALTH') return 'health';
+  if (type === 'LIFE') return 'travel';
+  if (type === 'COMMERCIAL') return 'engineering';
+  return 'property';
+};
+
+const mapStatus = (status: Policy['status']): NMPolicy['status'] => {
+  if (status === 'ACTIVE') return 'active';
+  if (status === 'PENDING') return 'pending';
+  return 'expired';
+};
+
+const toNmPolicy = (policy: Policy): NMPolicy => ({
+  key: policy.id,
+  id: policy.policyNumber,
+  client: `${policy.holder.firstName} ${policy.holder.lastName}`.trim(),
+  category: mapCategory(policy.type),
+  subtype: policy.type === 'COMMERCIAL' ? 'Commercial Cover' : policy.type === 'HOME' ? 'Home Cover' : policy.type === 'HEALTH' ? 'Health Cover' : 'Life Cover',
+  sumInsured: toNumber(policy.coverageAmount),
+  premium: toNumber(policy.premiumAmount),
+  status: mapStatus(policy.status),
+  expiry: formatDate(policy.endDate),
+});
 
 const categoryConfig = {
   property:    { label: 'Property',    color: 'green',  icon: <HomeOutlined /> },
@@ -78,12 +103,34 @@ const NonMotorInsurance: React.FC = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [tab, setTab]       = useState('all');
+  const [policies, setPolicies] = useState<NMPolicy[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const filtered = policies.filter(p => {
+  useEffect(() => {
+    const loadPolicies = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const data = await fetchPolicies();
+        const nonMotor = data.filter((policy) => policy.type !== 'AUTO').map(toNmPolicy);
+        setPolicies(nonMotor);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load non-motor policies');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadPolicies();
+  }, []);
+
+  const filtered = useMemo(() => policies.filter(p => {
     const matchTab  = tab === 'all' || p.category === tab;
     const matchSrch = !search || p.client.toLowerCase().includes(search.toLowerCase()) || p.id.includes(search);
     return matchTab && matchSrch;
-  });
+  }), [policies, search, tab]);
 
   return (
     <>
@@ -134,6 +181,13 @@ const NonMotorInsurance: React.FC = () => {
           />
           <div style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--c-text-3)' }}>{filtered.length} policies</div>
         </div>
+
+        {error && (
+          <div style={{ padding: '10px 20px 0' }}>
+            <Alert type="error" showIcon message="Failed to load non-motor policies" description={error} />
+          </div>
+        )}
+
         <Tabs
           activeKey={tab}
           onChange={setTab}
@@ -145,6 +199,7 @@ const NonMotorInsurance: React.FC = () => {
           dataSource={filtered}
           columns={columns}
           rowKey="key"
+          loading={loading}
           pagination={{ pageSize: 8, showSizeChanger: false }}
           size="small"
           scroll={{ x: 900 }}

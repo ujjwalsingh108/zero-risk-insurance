@@ -1,49 +1,86 @@
-import React, { useState } from 'react';
-import { Button, Switch, Tag } from 'antd';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Button, Switch, Tag, Alert, Spin } from 'antd';
 import { PlusOutlined, UserOutlined } from '@ant-design/icons';
+import { fetchUsers } from '../../api';
+import type { UserRole } from '../../api/types';
 
-const roles = [
-  {
-    name: 'Super Admin',
-    desc: 'Full system access — all modules, all actions',
+interface RoleCard {
+  key: UserRole;
+  name: string;
+  desc: string;
+  color: string;
+  users: string[];
+  perms: string[];
+}
+
+const baseRoles: Record<UserRole, Omit<RoleCard, 'key' | 'users'>> = {
+  ADMIN: {
+    name: 'Admin',
+    desc: 'Full system access for administration and operations',
     color: '#DC2626',
-    users: ['Admin User'],
     perms: ['Policy CRUD', 'Claims CRUD', 'User Mgmt', 'Finance', 'Settings', 'Reports', 'Audit Logs'],
   },
-  {
-    name: 'Underwriter',
-    desc: 'Policy creation, quotes, endorsements',
+  AGENT: {
+    name: 'Agent',
+    desc: 'Manage clients and policies with limited administrative access',
     color: '#2563EB',
-    users: ['S. Mootien', 'A. Ramgopal'],
-    perms: ['Policy CRUD', 'Motor Quotes', 'Non-Motor Quotes', 'Customer View'],
+    perms: ['Policy CRUD', 'Policy View', 'Quotes', 'Customer View', 'Claims View'],
   },
-  {
-    name: 'Claims Handler',
-    desc: 'Manage and process claims',
-    color: '#D97706',
-    users: ['P. Ramkhelawon'],
-    perms: ['Claims CRUD', 'Policy View', 'Customer View', 'Documents'],
-  },
-  {
-    name: 'Finance Officer',
-    desc: 'Payments, collections, financial reports',
+  CUSTOMER: {
+    name: 'Customer',
+    desc: 'View own policies and claims',
     color: '#059669',
-    users: ['F. Lagesse'],
-    perms: ['Payments View', 'Payments Edit', 'Reports', 'Policy View'],
+    perms: ['Policy View', 'Claims View', 'Documents'],
   },
-  {
-    name: 'Agent / Broker',
-    desc: 'External agent — limited policy and client access',
-    color: '#7C3AED',
-    users: [],
-    perms: ['Policy View', 'Quotes', 'Customer View'],
-  },
-];
+};
 
 const permSet = ['Policy CRUD', 'Policy View', 'Claims CRUD', 'Claims View', 'User Mgmt', 'Finance', 'Payments View', 'Payments Edit', 'Motor Quotes', 'Non-Motor Quotes', 'Settings', 'Reports', 'Audit Logs', 'Documents', 'Customer View', 'Quotes'];
 
 const RBAC: React.FC = () => {
-  const [selected, setSelected] = useState(roles[0]);
+  const [selectedRole, setSelectedRole] = useState<UserRole>('ADMIN');
+  const [usersByRole, setUsersByRole] = useState<Record<UserRole, string[]>>({
+    ADMIN: [],
+    AGENT: [],
+    CUSTOMER: [],
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadUsers = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const users = await fetchUsers();
+        const grouped: Record<UserRole, string[]> = {
+          ADMIN: [],
+          AGENT: [],
+          CUSTOMER: [],
+        };
+
+        for (const user of users) {
+          grouped[user.role].push(`${user.firstName} ${user.lastName}`.trim());
+        }
+
+        setUsersByRole(grouped);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load users');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadUsers();
+  }, []);
+
+  const roles = useMemo<RoleCard[]>(() => (['ADMIN', 'AGENT', 'CUSTOMER'] as UserRole[]).map((roleKey) => ({
+    key: roleKey,
+    ...baseRoles[roleKey],
+    users: usersByRole[roleKey],
+  })), [usersByRole]);
+
+  const selected = roles.find((role) => role.key === selectedRole) ?? roles[0];
 
   return (
     <>
@@ -55,16 +92,28 @@ const RBAC: React.FC = () => {
         <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: 8, height: 40 }}>New Role</Button>
       </div>
 
+      {error && (
+        <div style={{ marginBottom: 12 }}>
+          <Alert type="error" showIcon message="Failed to load users" description={error} />
+        </div>
+      )}
+
+      {loading && (
+        <div className="section-card" style={{ marginBottom: 12, padding: 20, textAlign: 'center' }}>
+          <Spin />
+        </div>
+      )}
+
       <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16 }}>
         {/* Role list */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {roles.map(r => (
             <div
-              key={r.name}
-              onClick={() => setSelected(r)}
+              key={r.key}
+              onClick={() => setSelectedRole(r.key)}
               style={{
-                background: selected.name === r.name ? 'var(--c-primary-50)' : 'var(--c-surface)',
-                border: `1px solid ${selected.name === r.name ? 'var(--c-primary-200)' : 'var(--c-border)'}`,
+                background: selected.key === r.key ? 'var(--c-primary-50)' : 'var(--c-surface)',
+                border: `1px solid ${selected.key === r.key ? 'var(--c-primary-200)' : 'var(--c-border)'}`,
                 borderRadius: 'var(--r-lg)',
                 padding: '14px 16px',
                 cursor: 'pointer',

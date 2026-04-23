@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import { Avatar, Tooltip, Dropdown } from 'antd';
 import type { MenuProps } from 'antd';
+import { clearAuthSession } from '../../api';
 
 interface NavChild {
   key: string;
@@ -126,6 +127,18 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
     { key: 'logout',   label: 'Sign Out',    icon: <LogoutOutlined />, danger: true },
   ];
 
+  const handleUserMenuAction: MenuProps['onClick'] = ({ key }) => {
+    if (key === 'logout') {
+      clearAuthSession();
+      navigate('/login');
+      return;
+    }
+
+    if (key === 'settings' || key === 'profile') {
+      navigate('/settings');
+    }
+  };
+
   return (
     <aside className={[
       'sidebar',
@@ -219,7 +232,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
       {/* Footer */}
       <div className="sidebar-footer">
         <div className="sidebar-user">
-          <Dropdown menu={{ items: userMenuItems }} trigger={['click']} placement="topLeft">
+          <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuAction }} trigger={['click']} placement="topLeft">
             <Avatar
               size={32}
               style={{ background: 'linear-gradient(135deg,#2563EB,#7C3AED)', flexShrink: 0, cursor: 'pointer' }}
