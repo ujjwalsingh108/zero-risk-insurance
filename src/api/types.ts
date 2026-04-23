@@ -25,6 +25,14 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface CountryCode {
+  id: string;
+  label: string;
+  value: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Policy {
   id: string;
   policyNumber: string;

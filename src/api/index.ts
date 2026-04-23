@@ -2,6 +2,7 @@ import type {
   AuthResponse,
   Client,
   ClientType,
+  CountryCode,
   KycStatus,
   Policy,
   PolicyStatus,
@@ -93,6 +94,14 @@ export function clearAuthSession(): void {
   localStorage.removeItem(USER_KEY);
 }
 
+interface RegisterPayload {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  phone?: string;
+}
+
 export async function login(email: string, password: string): Promise<AuthResponse> {
   return request<AuthResponse>(
     '/auth/login',
@@ -102,6 +111,21 @@ export async function login(email: string, password: string): Promise<AuthRespon
     },
     false,
   );
+}
+
+export async function register(payload: RegisterPayload): Promise<AuthResponse> {
+  return request<AuthResponse>(
+    '/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    false,
+  );
+}
+
+export async function fetchCountryCodes(): Promise<CountryCode[]> {
+  return request<CountryCode[]>('/country-codes', undefined, false);
 }
 
 export async function fetchUsers(): Promise<User[]> {

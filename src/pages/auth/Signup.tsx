@@ -1,23 +1,104 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Select, Steps } from 'antd';
+import { Form, Input, Button, Select, Steps, message } from 'antd';
 import { UserOutlined, MailOutlined, LockOutlined, PhoneOutlined } from '@ant-design/icons';
+import { fetchCountryCodes, register, setAuthSession } from '../../api';
+import type { CountryCode } from '../../api/types';
 
 const { Option } = Select;
+
+interface SignupValues {
+  firstName: string;
+  lastName: string;
+  email: string;
+  countryCode: string;
+  phone: string;
+  company?: string;
+  role?: string;
+  brn?: string;
+  fsc?: string;
+  password: string;
+  confirmPassword: string;
+}
 
 const Signup: React.FC = () => {
   const navigate = useNavigate();
   const [step, setStep]       = useState(0);
   const [loading, setLoading] = useState(false);
+  const [countryCodes, setCountryCodes] = useState<CountryCode[]>([]);
+  const [countryCodesLoading, setCountryCodesLoading] = useState(false);
   const [form]                = Form.useForm();
+
+  useEffect(() => {
+    const loadCountryCodes = async () => {
+      setCountryCodesLoading(true);
+
+      try {
+        const codes = await fetchCountryCodes();
+        const dedupedCodes = Array.from(
+          new Map(
+            codes
+              .filter((code) => code?.label && code?.value)
+              .map((code) => [code.label.trim().toLowerCase(), { ...code, label: code.label.trim(), value: code.value.trim() }]),
+          ).values(),
+        );
+
+        setCountryCodes(dedupedCodes);
+
+        const currentValue = form.getFieldValue('countryCode') as string | undefined;
+        const mauritius = dedupedCodes.find((code) => code.value === '+230');
+        const fallback = mauritius?.label ?? dedupedCodes[0]?.label;
+
+        if (!currentValue && fallback) {
+          form.setFieldValue('countryCode', fallback);
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unable to load country codes';
+        message.error(errorMessage);
+      } finally {
+        setCountryCodesLoading(false);
+      }
+    };
+
+    void loadCountryCodes();
+  }, [form]);
 
   const nextStep = async () => {
     try {
       await form.validateFields();
-      if (step < 2) setStep(s => s + 1);
-      else {
+      if (step < 2) {
+        setStep(s => s + 1);
+      } else {
         setLoading(true);
-        setTimeout(() => { setLoading(false); navigate('/verify-otp'); }, 1200);
+
+        try {
+          const values = form.getFieldsValue(true) as SignupValues;
+          const normalizedPhone = values.phone.replace(/\s+/g, ' ').trim();
+          const selectedCountry = countryCodes.find((code) => code.label === values.countryCode);
+
+          if (!selectedCountry) {
+            message.error('Please select a valid country code');
+            setLoading(false);
+            return;
+          }
+
+          const response = await register({
+            email: values.email,
+            password: values.password,
+            firstName: values.firstName,
+            lastName: values.lastName,
+            phone: `${selectedCountry.value} ${normalizedPhone}`,
+          });
+
+          setAuthSession(response);
+          message.success('Account created successfully');
+          navigate('/verify-otp');
+        } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : 'Unable to create account';
+          message.error(errorMessage);
+        } finally {
+          setLoading(false);
+        }
       }
     } catch { /* validation failed */ }
   };
@@ -67,7 +148,29 @@ const Signup: React.FC = () => {
                 <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="priya@zerorisk.mu" />
               </Form.Item>
               <Form.Item label="Phone number" name="phone" rules={[{ required: true }]}>
-                <Input prefix={<PhoneOutlined style={{ color: '#94A3B8' }} />} addonBefore="+230" placeholder="5 123 4567" />
+                <Input
+                  prefix={<PhoneOutlined style={{ color: '#94A3B8' }} />}
+                  addonBefore={(
+                    <Form.Item name="countryCode" noStyle rules={[{ required: true, message: 'Select a country code' }]}>
+                      <Select
+                        style={{ width: 160 }}
+                        popupMatchSelectWidth={240}
+                        loading={countryCodesLoading}
+                        showSearch
+                        optionFilterProp="label"
+                        listHeight={320}
+                        filterSort={(optionA, optionB) =>
+                          String(optionA?.label ?? '').localeCompare(String(optionB?.label ?? ''))
+                        }
+                        options={countryCodes.map((code) => ({
+                          label: code.label,
+                          value: code.label,
+                        }))}
+                      />
+                    </Form.Item>
+                  )}
+                  placeholder="5 123 4567"
+                />
               </Form.Item>
             </>
           )}
