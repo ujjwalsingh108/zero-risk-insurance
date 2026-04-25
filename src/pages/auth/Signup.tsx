@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Form, Input, Button, Select, Steps, message } from 'antd';
 import { UserOutlined, MailOutlined, LockOutlined, PhoneOutlined } from '@ant-design/icons';
-import { fetchCountryCodes, register, setAuthSession } from '../../api';
+import { fetchCountryCodes, register, sendOtp, setAuthSession } from '../../api';
 import type { CountryCode } from '../../api/types';
 
 const { Option } = Select;
@@ -90,8 +90,22 @@ const Signup: React.FC = () => {
             phone: `${selectedCountry.value} ${normalizedPhone}`,
           });
 
+          const fullPhone = `${selectedCountry.value} ${normalizedPhone}`;
+
+          await sendOtp({
+            purpose: 'SIGNUP',
+            email: values.email,
+            phone: fullPhone,
+          });
+
+          sessionStorage.setItem('otp_context', JSON.stringify({
+            purpose: 'SIGNUP',
+            email: values.email,
+            phone: fullPhone,
+          }));
+
           setAuthSession(response);
-          message.success('Account created successfully');
+          message.success('Account created. OTP sent for verification.');
           navigate('/verify-otp');
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : 'Unable to create account';

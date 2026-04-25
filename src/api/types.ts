@@ -33,6 +33,21 @@ export interface CountryCode {
   updatedAt: string;
 }
 
+export type OtpPurpose = 'SIGNUP' | 'PASSWORD_RESET' | 'LOGIN_2FA';
+
+export interface SendOtpPayload {
+  purpose: OtpPurpose;
+  email?: string;
+  phone?: string;
+}
+
+export interface VerifyOtpPayload {
+  purpose: OtpPurpose;
+  code: string;
+  email?: string;
+  phone?: string;
+}
+
 export interface Policy {
   id: string;
   policyNumber: string;

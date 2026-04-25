@@ -1,7 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Form, Input } from 'antd';
+import { Button, Form, Input, message } from 'antd';
 import { MailOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { sendOtp, verifyOtp } from '../../api';
+import type { OtpPurpose } from '../../api/types';
 
 export const ForgotPassword: React.FC = () => {
   const navigate  = useNavigate();
@@ -76,8 +78,33 @@ export const ForgotPassword: React.FC = () => {
 export const OTPVerification: React.FC = () => {
   const navigate  = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [otp, setOtp]         = useState(['', '', '', '', '', '']);
+  const [context, setContext] = useState<{ purpose: OtpPurpose; email?: string; phone?: string } | null>(null);
   const inputs                = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    const raw = sessionStorage.getItem('otp_context');
+    if (!raw) return;
+
+    try {
+      const parsed = JSON.parse(raw) as { purpose: OtpPurpose; email?: string; phone?: string };
+      setContext(parsed);
+    } catch {
+      setContext(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+
+    const timer = window.setTimeout(() => {
+      setResendCountdown((prev) => prev - 1);
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [resendCountdown]);
 
   const handleChange = (val: string, idx: number) => {
     if (!/^\d?$/.test(val)) return;
@@ -91,10 +118,54 @@ export const OTPVerification: React.FC = () => {
     if (e.key === 'Backspace' && !otp[idx] && idx > 0) inputs.current[idx - 1]?.focus();
   };
 
-  const verify = () => {
+  const verify = async () => {
+    if (!context) {
+      message.error('No OTP verification context found. Please register again.');
+      navigate('/signup');
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => { setLoading(false); navigate('/dashboard'); }, 1200);
+    try {
+      await verifyOtp({
+        purpose: context.purpose,
+        code: otp.join(''),
+        email: context.email,
+        phone: context.phone,
+      });
+
+      sessionStorage.removeItem('otp_context');
+      message.success('OTP verified successfully');
+      navigate('/dashboard');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'OTP verification failed';
+      message.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const resendOtp = async () => {
+    if (!context || resendCountdown > 0) return;
+
+    setResending(true);
+    try {
+      await sendOtp({
+        purpose: context.purpose,
+        email: context.email,
+        phone: context.phone,
+      });
+      setResendCountdown(30);
+      message.success('OTP resent successfully');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to resend OTP';
+      message.error(errorMessage);
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const destination = context?.phone || context?.email || '+230 5••• ••67';
 
   return (
     <div className="auth-shell">
@@ -117,7 +188,7 @@ export const OTPVerification: React.FC = () => {
         </div>
         <div className="auth-form-title">Enter verification code</div>
         <div className="auth-form-sub">
-          We sent a 6-digit code to <strong>+230 5••• ••67</strong>
+          We sent a 6-digit code to <strong>{destination}</strong>
         </div>
 
         <div className="otp-inputs">
@@ -146,7 +217,10 @@ export const OTPVerification: React.FC = () => {
         </Button>
 
         <div className="auth-link">
-          Didn't receive a code? <a href="#">Resend</a>
+          Didn't receive a code?{' '}
+          <a onClick={resendOtp} style={{ pointerEvents: resendCountdown > 0 ? 'none' : 'auto', opacity: resendCountdown > 0 ? 0.6 : 1 }}>
+            {resending ? 'Sending...' : resendCountdown > 0 ? `Resend in ${resendCountdown}s` : 'Resend'}
+          </a>
         </div>
 
         <button
