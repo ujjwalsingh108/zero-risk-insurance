@@ -7,7 +7,9 @@ import type {
   Policy,
   PolicyStatus,
   RiskRating,
+  SendOtpPayload,
   User,
+  VerifyOtpPayload,
 } from './types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
@@ -126,6 +128,28 @@ export async function register(payload: RegisterPayload): Promise<AuthResponse> 
 
 export async function fetchCountryCodes(): Promise<CountryCode[]> {
   return request<CountryCode[]>('/country-codes', undefined, false);
+}
+
+export async function sendOtp(payload: SendOtpPayload): Promise<{ message: string }> {
+  return request<{ message: string }>(
+    '/auth/otp/send',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    false,
+  );
+}
+
+export async function verifyOtp(payload: VerifyOtpPayload): Promise<{ message: string }> {
+  return request<{ message: string }>(
+    '/auth/otp/verify',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    false,
+  );
 }
 
 export async function fetchUsers(): Promise<User[]> {
