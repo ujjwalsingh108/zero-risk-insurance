@@ -1,70 +1,809 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Alert, Spin } from 'antd';
-import { PlusOutlined, MailOutlined, PhoneOutlined } from '@ant-design/icons';
-import { fetchClients } from '../../api';
-import type { Client } from '../../api/types';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Drawer,
+  Form,
+  Grid,
+  Input,
+  Pagination,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Statistic,
+  Table,
+  Tag,
+  message,
+} from 'antd';
+import type { Rule } from 'antd/es/form';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  EditOutlined,
+  EyeOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  StopOutlined,
+  UserAddOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
+import { createClient, fetchClients, fetchDocumentTypes, fetchRiskFactors, updateClient } from '../../api';
+import type { Client, ClientStatus, CreateClientPayload, DocumentType, RiskFactor, RiskRating } from '../../api/types';
 
-interface ContactCard {
+interface CRMClient {
   id: string;
-  name: string;
-  company: string;
+  fullName: string;
   email: string;
   phone: string;
-  type: 'Corporate' | 'Individual';
+  clientType: Client['clientType'];
+  status: ClientStatus;
   kycStatus: Client['kycStatus'];
+  riskRating: NonNullable<Client['riskRating']> | 'UNSPECIFIED';
+  riskScore: number;
   isActive: boolean;
+  companyName: string;
+  occupation: string;
+  city: string;
+  country: string;
+  source: string;
+  organizationId: string;
+  assignedAgentId: string;
+  nextOfKinName: string;
+  nextOfKinRelationship: string;
+  createdAt: string;
+  sourceChannel: 'Portal' | 'Broker' | 'Branch' | 'Campaign';
+  lastInteraction: string;
 }
 
-const toContactCard = (client: Client): ContactCard => {
-  const firstName = client.firstName ?? '';
-  const lastName = client.lastName ?? '';
+interface ClientFormValues {
+  organizationId?: string;
+  assignedAgentId?: string;
+  source: string;
+  status: ClientStatus;
+  riskScore?: number;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  dob?: string;
+  gender?: string;
+  maritalStatus?: string;
+  nationality?: string;
+  email: string;
+  phone: string;
+  whatsapp?: string;
+  alternatePhone?: string;
+  website?: string;
+  clientType: Client['clientType'];
+  kycStatus: Client['kycStatus'];
+  riskLevel: RiskRating;
+  riskRating: CRMClient['riskRating'];
+  annualIncome?: number;
+  employerName?: string;
+  nicNumber?: string;
+  passportNumber?: string;
+  licenseNumber?: string;
+  licenseExpiry?: string;
+  companyName?: string;
+  businessRegistrationNo?: string;
+  vatNo?: string;
+  occupation?: string;
+  industry?: string;
+  sourceChannel: CRMClient['sourceChannel'];
+  addressType?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  state?: string;
+  city?: string;
+  country?: string;
+  postalCode?: string;
+  nextOfKinName?: string;
+  nextOfKinRelationship?: string;
+  nextOfKinPhone?: string;
+  nextOfKinEmail?: string;
+  kycRemarks?: string;
+  kycRiskFlag?: 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED';
+  kycDocumentType?: string;
+  kycDocumentUrl?: string;
+  documentType?: string;
+  documentCategory?: string;
+  documentFileName?: string;
+  documentFileUrl?: string;
+  riskFactorId?: string;
+  riskFactorValue?: string;
+  riskFactorScore?: number;
+}
+
+type DrawerMode = 'create' | 'edit' | 'view';
+const { useBreakpoint } = Grid;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const normalizeEnumValue = (value?: string | null): string =>
+  (value ?? '').trim().toUpperCase().replace(/[-\s]+/g, '_');
+
+const normalizeClientType = (value?: string | null): Client['clientType'] =>
+  normalizeEnumValue(value) === 'CORPORATE' ? 'CORPORATE' : 'INDIVIDUAL';
+
+const normalizeClientStatus = (value?: string | null): ClientStatus => {
+  const normalized = normalizeEnumValue(value);
+  if (normalized === 'INACTIVE') return 'INACTIVE';
+  if (normalized === 'BLACKLISTED') return 'BLACKLISTED';
+  return 'ACTIVE';
+};
+
+const normalizeKycStatus = (value?: string | null): Client['kycStatus'] => {
+  const normalized = normalizeEnumValue(value);
+  if (normalized === 'VERIFIED') return 'VERIFIED';
+  if (normalized === 'REJECTED') return 'REJECTED';
+  return 'PENDING';
+};
+
+const normalizeRiskRating = (value?: string | null): CRMClient['riskRating'] => {
+  const normalized = normalizeEnumValue(value);
+  if (normalized === 'LOW' || normalized === 'MEDIUM' || normalized === 'HIGH') return normalized;
+  return 'UNSPECIFIED';
+};
+
+const normalizeRiskLevel = (value?: string | null): RiskRating => {
+  const normalized = normalizeEnumValue(value);
+  if (normalized === 'MEDIUM') return 'MEDIUM';
+  if (normalized === 'HIGH') return 'HIGH';
+  return 'LOW';
+};
+
+const normalizeRiskFlag = (value?: string | null): 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED' => {
+  const normalized = normalizeEnumValue(value);
+  if (normalized === 'WATCHLIST' || normalized === 'PEP' || normalized === 'SANCTIONED') return normalized;
+  return 'NORMAL';
+};
+
+const isIsoDate = (value?: string): boolean => {
+  if (!value) return true;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime());
+};
+
+const uuidRule = (label: string): Rule => ({
+  validator: async (_rule: unknown, value?: string) => {
+    if (!value) return;
+    if (!UUID_REGEX.test(value.trim())) {
+      throw new Error(`${label} must be a valid UUID`);
+    }
+  },
+});
+
+const isoDateRule = (label: string): Rule => ({
+  validator: async (_rule: unknown, value?: string) => {
+    if (!value) return;
+    if (!isIsoDate(value)) {
+      throw new Error(`${label} must be a valid date`);
+    }
+  },
+});
+
+const prettyDate = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const toCRMClient = (client: Client): CRMClient => {
+  const firstName = client.individualDetails?.firstName?.trim() ?? client.firstName?.trim() ?? '';
+  const lastName = client.individualDetails?.lastName?.trim() ?? client.lastName?.trim() ?? '';
+  const primaryContact = client.contacts?.find((x) => x.isPrimary) ?? client.contacts?.[0];
+  const primaryAddress = client.addresses?.[0];
+  const nextOfKin = client.relationships?.find((x) => x.type === 'NEXT_OF_KIN') ?? client.relationships?.[0];
+  const status = normalizeClientStatus(client.status ?? (client.isActive ? 'ACTIVE' : 'INACTIVE'));
+  const riskLevel = normalizeRiskRating(client.riskLevel ?? client.riskRating);
   const fallbackName = `${firstName} ${lastName}`.trim() || client.email || 'Unknown Client';
 
   return {
     id: client.id,
-    name: fallbackName,
-    company: client.companyName || '—',
-    email: client.email || '—',
-    phone: client.phone || '—',
-    type: client.clientType === 'CORPORATE' ? 'Corporate' : 'Individual',
-    kycStatus: client.kycStatus,
-    isActive: client.isActive,
+    fullName: fallbackName,
+    email: primaryContact?.email || client.email || 'not-provided@zr.mu',
+    phone: primaryContact?.phone || client.phone || 'Not provided',
+    clientType: normalizeClientType(client.clientType),
+    status,
+    kycStatus: normalizeKycStatus(client.kycRecords?.[0]?.status ?? client.kycStatus),
+    riskRating: riskLevel,
+    riskScore: client.riskScore ?? 0,
+    isActive: status === 'ACTIVE',
+    companyName: client.corporateDetails?.companyName || client.companyName || 'Independent',
+    occupation: client.individualDetails?.occupation || client.occupation || 'Not specified',
+    city: primaryAddress?.city || client.city || 'Port Louis',
+    country: primaryAddress?.country || client.country || 'Mauritius',
+    source: client.source || 'Website',
+    organizationId: client.organizationId || '',
+    assignedAgentId: client.assignedAgentId || client.agentAssignments?.[0]?.agentId || '',
+    nextOfKinName: nextOfKin?.name || '',
+    nextOfKinRelationship: nextOfKin?.relationship || '',
+    createdAt: client.createdAt,
+    sourceChannel: ['Portal', 'Broker', 'Branch', 'Campaign'][Math.abs(client.id.charCodeAt(0) % 4)] as CRMClient['sourceChannel'],
+    lastInteraction: client.updatedAt || client.createdAt,
   };
 };
 
+const fallbackClients: CRMClient[] = [
+  {
+    id: 'crm-001',
+    fullName: 'Sarah Imaan',
+    email: 'sarah.imaan@business.mu',
+    phone: '+230 5850 1200',
+    clientType: 'INDIVIDUAL',
+    status: 'ACTIVE',
+    kycStatus: 'VERIFIED',
+    riskRating: 'LOW',
+    riskScore: 18,
+    isActive: true,
+    companyName: 'Retail Banking',
+    occupation: 'Relationship Manager',
+    city: 'Curepipe',
+    country: 'Mauritius',
+    source: 'Website',
+    organizationId: '',
+    assignedAgentId: '',
+    nextOfKinName: 'Imaan Partner',
+    nextOfKinRelationship: 'Spouse',
+    createdAt: new Date('2025-09-18').toISOString(),
+    sourceChannel: 'Portal',
+    lastInteraction: new Date('2026-04-22').toISOString(),
+  },
+  {
+    id: 'crm-002',
+    fullName: 'ABC Services Ltd',
+    email: 'accounts@abcservices.mu',
+    phone: '+230 5255 3333',
+    clientType: 'CORPORATE',
+    status: 'ACTIVE',
+    kycStatus: 'PENDING',
+    riskRating: 'MEDIUM',
+    riskScore: 33,
+    isActive: true,
+    companyName: 'ABC Services Ltd',
+    occupation: 'Facilities Management',
+    city: 'Quatre Bornes',
+    country: 'Mauritius',
+    source: 'Broker Referral',
+    organizationId: '',
+    assignedAgentId: '',
+    nextOfKinName: '',
+    nextOfKinRelationship: '',
+    createdAt: new Date('2025-12-04').toISOString(),
+    sourceChannel: 'Broker',
+    lastInteraction: new Date('2026-04-11').toISOString(),
+  },
+  {
+    id: 'crm-003',
+    fullName: 'Andrassen Venkatasamy',
+    email: 'andrassen.v@zr-client.mu',
+    phone: '+230 5768 9010',
+    clientType: 'INDIVIDUAL',
+    status: 'INACTIVE',
+    kycStatus: 'REJECTED',
+    riskRating: 'HIGH',
+    riskScore: 72,
+    isActive: false,
+    companyName: 'Independent',
+    occupation: 'Transport Operator',
+    city: 'Flacq',
+    country: 'Mauritius',
+    source: 'Branch Walk-in',
+    organizationId: '',
+    assignedAgentId: '',
+    nextOfKinName: '',
+    nextOfKinRelationship: '',
+    createdAt: new Date('2025-07-22').toISOString(),
+    sourceChannel: 'Branch',
+    lastInteraction: new Date('2026-03-02').toISOString(),
+  },
+];
+
+const emptyFormDefaults: ClientFormValues = {
+  organizationId: '',
+  assignedAgentId: '',
+  source: 'Website',
+  status: 'ACTIVE',
+  riskScore: 0,
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  dob: '',
+  gender: '',
+  maritalStatus: '',
+  nationality: 'Mauritian',
+  email: '',
+  phone: '',
+  whatsapp: '',
+  alternatePhone: '',
+  website: '',
+  clientType: 'INDIVIDUAL',
+  kycStatus: 'PENDING',
+  riskLevel: 'LOW',
+  riskRating: 'UNSPECIFIED',
+  annualIncome: 0,
+  employerName: '',
+  nicNumber: '',
+  passportNumber: '',
+  licenseNumber: '',
+  licenseExpiry: '',
+  companyName: '',
+  businessRegistrationNo: '',
+  vatNo: '',
+  occupation: '',
+  industry: '',
+  sourceChannel: 'Portal',
+  addressType: 'REGISTERED',
+  addressLine1: '',
+  addressLine2: '',
+  state: '',
+  city: 'Port Louis',
+  country: 'Mauritius',
+  postalCode: '',
+  nextOfKinName: '',
+  nextOfKinRelationship: '',
+  nextOfKinPhone: '',
+  nextOfKinEmail: '',
+  kycRemarks: '',
+  kycRiskFlag: 'NORMAL',
+  kycDocumentType: 'passport',
+  kycDocumentUrl: '',
+  documentType: 'passport',
+  documentCategory: 'KYC',
+  documentFileName: '',
+  documentFileUrl: '',
+  riskFactorId: '',
+  riskFactorValue: '',
+  riskFactorScore: 0,
+};
+
+const FormSection: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
+  <section className="crm-form-section">
+    <div className="crm-form-section-head">
+      <h4>{title}</h4>
+      <p>{subtitle}</p>
+    </div>
+    <Row gutter={[12, 8]}>{children}</Row>
+  </section>
+);
+
 const CRM: React.FC = () => {
-  const [clients, setClients] = useState<Client[]>([]);
+  const screens = useBreakpoint();
+  const isCompact = !screens.lg;
+  const isMobile = !screens.md;
+  const isNarrow = !screens.xl;
+  const [clients, setClients] = useState<CRMClient[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | Client['clientType']>('ALL');
+  const [kycFilter, setKycFilter] = useState<'ALL' | Client['kycStatus']>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | ClientStatus>('ALL');
+  const [riskFilter, setRiskFilter] = useState<'ALL' | RiskRating>('ALL');
+  const [organizationFilter, setOrganizationFilter] = useState('');
+  const [assignedAgentFilter, setAssignedAgentFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | CRMClient['sourceChannel']>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<DrawerMode>('create');
+  const [activeClient, setActiveClient] = useState<CRMClient | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [riskFactors, setRiskFactors] = useState<RiskFactor[]>([]);
+  const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
+  const [form] = Form.useForm<ClientFormValues>();
+
+  const loadClients = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const data = await fetchClients({
+        clientType: typeFilter === 'ALL' ? undefined : typeFilter,
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        riskLevel: riskFilter === 'ALL' ? undefined : riskFilter,
+        organizationId: organizationFilter.trim() || undefined,
+        assignedAgentId: assignedAgentFilter.trim() || undefined,
+        kycStatus: kycFilter === 'ALL' ? undefined : kycFilter,
+      });
+      const mapped = data.map(toCRMClient);
+      setClients(mapped.length ? mapped : fallbackClients);
+    } catch (err) {
+      setClients(fallbackClients);
+      setError(err instanceof Error ? err.message : 'Unable to load clients');
+    } finally {
+      setLoading(false);
+    }
+  }, [typeFilter, kycFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter]);
 
   useEffect(() => {
-    const loadClients = async () => {
-      setLoading(true);
-      setError(null);
+    void loadClients();
+  }, [loadClients]);
 
+  useEffect(() => {
+    const loadLookups = async () => {
       try {
-        const data = await fetchClients();
-        setClients(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load clients');
-      } finally {
-        setLoading(false);
+        const [riskFactorData, documentTypeData] = await Promise.all([
+          fetchRiskFactors(),
+          fetchDocumentTypes('KYC'),
+        ]);
+        setRiskFactors(riskFactorData);
+        setDocumentTypes(documentTypeData);
+      } catch {
+        // Keep manual fallback inputs/select values if lookups fail.
       }
     };
 
-    void loadClients();
+    void loadLookups();
   }, []);
 
-  const contacts = useMemo(() => clients.map(toContactCard), [clients]);
+  const filteredClients = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return clients.filter((client) => {
+      const matchesQuery =
+        !query ||
+        client.fullName.toLowerCase().includes(query) ||
+        client.email.toLowerCase().includes(query) ||
+        client.phone.toLowerCase().includes(query) ||
+        client.companyName.toLowerCase().includes(query);
+
+      const matchesType = typeFilter === 'ALL' || client.clientType === typeFilter;
+      const matchesKyc = kycFilter === 'ALL' || client.kycStatus === kycFilter;
+      const matchesStatus = statusFilter === 'ALL' || client.status === statusFilter;
+      const matchesRisk = riskFilter === 'ALL' || client.riskRating === riskFilter;
+      const matchesOrganization = !organizationFilter || client.organizationId.toLowerCase().includes(organizationFilter.toLowerCase());
+      const matchesAgent = !assignedAgentFilter || client.assignedAgentId.toLowerCase().includes(assignedAgentFilter.toLowerCase());
+      const matchesSource = sourceFilter === 'ALL' || client.sourceChannel === sourceFilter;
+
+      return matchesQuery && matchesType && matchesKyc && matchesStatus && matchesRisk && matchesOrganization && matchesAgent && matchesSource;
+    });
+  }, [clients, search, typeFilter, kycFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter, sourceFilter]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, typeFilter, kycFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter, sourceFilter]);
+
+  const summary = useMemo(() => {
+    const total = filteredClients.length;
+    const active = filteredClients.filter((x) => x.isActive).length;
+    const kycPending = filteredClients.filter((x) => x.kycStatus === 'PENDING').length;
+    const highRisk = filteredClients.filter((x) => x.riskRating === 'HIGH').length;
+    return { total, active, kycPending, highRisk };
+  }, [filteredClients]);
+
+  const paginatedClients = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredClients.slice(start, start + pageSize);
+  }, [filteredClients, currentPage, pageSize]);
+
+  const openCreateDrawer = () => {
+    setDrawerMode('create');
+    setActiveClient(null);
+    form.setFieldsValue(emptyFormDefaults);
+    setDrawerOpen(true);
+  };
+
+  const openClientDrawer = (client: CRMClient, mode: DrawerMode) => {
+    setDrawerMode(mode);
+    setActiveClient(client);
+
+    const [firstName = '', ...rest] = client.fullName.split(' ');
+    form.setFieldsValue({
+      organizationId: client.organizationId,
+      assignedAgentId: client.assignedAgentId,
+      source: client.source,
+      status: client.status,
+      riskScore: client.riskScore,
+      firstName,
+      middleName: '',
+      lastName: rest.join(' '),
+      dob: '',
+      gender: '',
+      maritalStatus: '',
+      nationality: 'Mauritian',
+      email: client.email,
+      phone: client.phone,
+      whatsapp: '',
+      website: '',
+      clientType: client.clientType,
+      kycStatus: client.kycStatus,
+      riskLevel: client.riskRating === 'UNSPECIFIED' ? 'LOW' : client.riskRating,
+      riskRating: client.riskRating,
+      annualIncome: 0,
+      employerName: '',
+      nicNumber: '',
+      passportNumber: '',
+      licenseNumber: '',
+      licenseExpiry: '',
+      companyName: client.companyName,
+      businessRegistrationNo: '',
+      vatNo: '',
+      occupation: client.occupation,
+      sourceChannel: client.sourceChannel,
+      addressType: 'REGISTERED',
+      city: client.city,
+      country: client.country,
+      addressLine2: '',
+      state: '',
+      alternatePhone: '',
+      industry: '',
+      addressLine1: '',
+      postalCode: '',
+      nextOfKinName: client.nextOfKinName,
+      nextOfKinRelationship: client.nextOfKinRelationship,
+      nextOfKinPhone: '',
+      nextOfKinEmail: '',
+      kycRemarks: '',
+      kycRiskFlag: 'NORMAL',
+      kycDocumentType: 'passport',
+      kycDocumentUrl: '',
+      documentType: 'passport',
+      documentCategory: 'KYC',
+      documentFileName: '',
+      documentFileUrl: '',
+      riskFactorId: '',
+      riskFactorValue: '',
+      riskFactorScore: 0,
+    });
+    setDrawerOpen(true);
+  };
+
+  const toggleClientStatus = async (client: CRMClient) => {
+    const nextStatus: ClientStatus = client.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+
+    try {
+      await updateClient(client.id, { status: nextStatus });
+      setClients((prev) => prev.map((row) => (
+        row.id === client.id ? { ...row, status: nextStatus, isActive: nextStatus === 'ACTIVE' } : row
+      )));
+      await loadClients();
+      message.success(`${client.fullName} marked as ${nextStatus.toLowerCase()}`);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Unable to update client status');
+    }
+  };
+
+  const handleSave = async () => {
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+
+      const nowIso = new Date().toISOString();
+
+      const payload: CreateClientPayload = {
+        clientType: normalizeClientType(values.clientType),
+        organizationId: values.organizationId?.trim() || undefined,
+        source: values.source?.trim() || 'Website',
+        status: normalizeClientStatus(values.status),
+        riskLevel: normalizeRiskLevel(values.riskLevel),
+        riskScore: values.riskScore,
+        assignedAgentId: values.assignedAgentId?.trim() || undefined,
+        individualDetails: values.clientType === 'INDIVIDUAL' ? {
+          firstName: values.firstName,
+          middleName: values.middleName,
+          lastName: values.lastName,
+          dob: values.dob,
+          gender: values.gender,
+          maritalStatus: values.maritalStatus,
+          nationality: values.nationality,
+          occupation: values.occupation,
+          employerName: values.employerName,
+          annualIncome: values.annualIncome,
+          nicNumber: values.nicNumber,
+          passportNumber: values.passportNumber,
+          licenseNumber: values.licenseNumber,
+          licenseExpiry: values.licenseExpiry,
+        } : undefined,
+        corporateDetails: values.clientType === 'CORPORATE' ? {
+          companyName: values.companyName,
+          businessRegistrationNo: values.businessRegistrationNo,
+          vatNo: values.vatNo,
+          industry: values.industry,
+        } : undefined,
+        addresses: [{
+          addressType: values.addressType || 'REGISTERED',
+          line1: values.addressLine1,
+          line2: values.addressLine2,
+          city: values.city,
+          state: values.state,
+          postalCode: values.postalCode,
+          country: values.country,
+        }],
+        contacts: [{
+          email: values.email,
+          phone: values.phone,
+          whatsapp: values.whatsapp,
+          alternatePhone: values.alternatePhone,
+          website: values.website,
+          isPrimary: true,
+        }],
+        relationships: values.nextOfKinName ? [{
+          type: 'NEXT_OF_KIN',
+          name: values.nextOfKinName,
+          relationship: values.nextOfKinRelationship,
+          phone: values.nextOfKinPhone,
+          email: values.nextOfKinEmail,
+        }] : [],
+        agentAssignments: values.assignedAgentId ? [{
+          agentId: values.assignedAgentId,
+          assignedAt: nowIso,
+          isActive: true,
+        }] : [],
+        kycRecords: [{
+          status: values.kycStatus,
+          riskFlag: normalizeRiskFlag(values.kycRiskFlag),
+          remarks: values.kycRemarks,
+          documents: values.kycDocumentUrl ? [{
+            documentType: values.kycDocumentType,
+            documentUrl: values.kycDocumentUrl,
+            status: 'PENDING',
+            uploadedAt: nowIso,
+          }] : [],
+        }],
+        riskAssessments: [{
+          score: values.riskScore,
+          riskLevel: normalizeRiskLevel(values.riskLevel),
+          assessedAt: nowIso,
+          assessedBy: values.assignedAgentId,
+        }],
+        riskFactorValues: values.riskFactorId ? [{
+          riskFactorId: values.riskFactorId,
+          value: values.riskFactorValue,
+          score: values.riskFactorScore,
+        }] : [],
+        documents: values.documentFileUrl ? [{
+          documentType: values.documentType,
+          category: values.documentCategory,
+          fileName: values.documentFileName,
+          fileUrl: values.documentFileUrl,
+          status: 'PENDING',
+          isVerified: false,
+          uploadedBy: values.assignedAgentId,
+          verifications: [{ status: 'PENDING', remarks: 'Awaiting review' }],
+        }] : [],
+      };
+
+      const saved = drawerMode === 'create'
+        ? await createClient(payload)
+        : await updateClient(activeClient!.id, payload);
+
+      const mappedSaved = toCRMClient(saved);
+
+      setClients((prev) => {
+        if (drawerMode === 'create') return [mappedSaved, ...prev];
+        return prev.map((row) => (row.id === mappedSaved.id ? mappedSaved : row));
+      });
+
+      await loadClients();
+
+      setDrawerOpen(false);
+      message.success(drawerMode === 'create' ? 'Client profile created' : 'Client profile updated');
+    } catch {
+      // Field validation errors are shown inline by Antd Form.
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const columns: ColumnsType<CRMClient> = [
+    {
+      title: 'Client',
+      dataIndex: 'fullName',
+      key: 'fullName',
+      width: 240,
+      render: (_, row) => (
+        <div className="crm-client-cell">
+          <div className="crm-avatar">{row.fullName.charAt(0).toUpperCase()}</div>
+          <div>
+            <div className="crm-client-name">{row.fullName}</div>
+            <div className="crm-client-sub">{row.companyName}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: 'Contact',
+      dataIndex: 'email',
+      key: 'email',
+      width: 230,
+      render: (_, row) => (
+        <div>
+          <div className="crm-contact-primary">{row.email}</div>
+          <div className="crm-client-sub">{row.phone}</div>
+        </div>
+      ),
+    },
+    {
+      title: 'Type',
+      dataIndex: 'clientType',
+      key: 'clientType',
+      width: 120,
+      render: (value: CRMClient['clientType']) => (
+        <Tag color={value === 'CORPORATE' ? 'geekblue' : 'cyan'}>{value === 'CORPORATE' ? 'Corporate' : 'Individual'}</Tag>
+      ),
+    },
+    {
+      title: 'KYC',
+      dataIndex: 'kycStatus',
+      key: 'kycStatus',
+      width: 120,
+      render: (value: CRMClient['kycStatus']) => (
+        <Tag color={value === 'VERIFIED' ? 'success' : value === 'PENDING' ? 'warning' : 'error'}>{value}</Tag>
+      ),
+    },
+    {
+      title: 'Risk',
+      dataIndex: 'riskRating',
+      key: 'riskRating',
+      width: 100,
+      responsive: ['lg'],
+      render: (value: CRMClient['riskRating']) => (
+        <Tag color={value === 'HIGH' ? 'volcano' : value === 'MEDIUM' ? 'gold' : value === 'LOW' ? 'green' : 'default'}>
+          {value === 'UNSPECIFIED' ? 'N/A' : value}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Source',
+      dataIndex: 'sourceChannel',
+      key: 'sourceChannel',
+      width: 100,
+      responsive: ['xl'],
+    },
+    {
+      title: 'Last Interaction',
+      dataIndex: 'lastInteraction',
+      key: 'lastInteraction',
+      width: 120,
+      responsive: ['xl'],
+      render: (value: string) => prettyDate(value),
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      width: 190,
+      render: (_, row) => (
+        <Space size={6} className="crm-row-actions">
+          <Button size="small" icon={<EyeOutlined />} onClick={() => openClientDrawer(row, 'view')}>
+            {isCompact ? '' : 'View'}
+          </Button>
+          <Button size="small" icon={<EditOutlined />} onClick={() => openClientDrawer(row, 'edit')}>
+            {isCompact ? '' : 'Edit'}
+          </Button>
+          <Button size="small" danger={row.isActive} icon={row.isActive ? <StopOutlined /> : <UserSwitchOutlined />} onClick={() => toggleClientStatus(row)}>
+            {isCompact ? '' : row.isActive ? 'Disable' : 'Enable'}
+          </Button>
+        </Space>
+      ),
+    },
+  ];
 
   return (
-    <>
-      <div className="page-header-row">
+    <div className="crm-shell">
+      <div className="crm-hero">
         <div>
-          <div className="page-title">CRM — Clients &amp; Contacts</div>
-          <div className="page-subtitle">Manage policyholder relationships and contact information</div>
+          <div className="page-title">Client Relationship Workspace</div>
+          <div className="page-subtitle">Premium command center for onboarding, account upkeep, and profile actions</div>
         </div>
-        <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: 8, height: 40 }}>Add Contact</Button>
+        <Space className="crm-hero-actions">
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              setSearch('');
+              setTypeFilter('ALL');
+              setKycFilter('ALL');
+              setStatusFilter('ALL');
+              setRiskFilter('ALL');
+              setOrganizationFilter('');
+              setAssignedAgentFilter('');
+              setSourceFilter('ALL');
+            }}
+          >
+            Reset Filters
+          </Button>
+          <Button type="primary" icon={<UserAddOutlined />} onClick={openCreateDrawer}>Create Client</Button>
+        </Space>
       </div>
 
       {error && (
@@ -73,56 +812,526 @@ const CRM: React.FC = () => {
         </div>
       )}
 
+      <div className="crm-kpi-grid">
+        <div className="crm-kpi-card kpi-indigo"><Statistic title="Total Profiles" value={summary.total} /></div>
+        <div className="crm-kpi-card kpi-emerald"><Statistic title="Active Accounts" value={summary.active} /></div>
+        <div className="crm-kpi-card kpi-amber"><Statistic title="KYC Pending" value={summary.kycPending} /></div>
+        <div className="crm-kpi-card kpi-rose"><Statistic title="High Risk" value={summary.highRisk} /></div>
+      </div>
+
+      <div className="crm-toolbar">
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          allowClear
+          prefix={<SearchOutlined />}
+          className="crm-search"
+          placeholder="Search name, email, phone, or company"
+        />
+        <Select className="crm-filter" value={typeFilter} onChange={setTypeFilter} options={[
+          { label: 'All Types', value: 'ALL' },
+          { label: 'Individual', value: 'INDIVIDUAL' },
+          { label: 'Corporate', value: 'CORPORATE' },
+        ]} />
+        <Select className="crm-filter" value={kycFilter} onChange={setKycFilter} options={[
+          { label: 'All KYC', value: 'ALL' },
+          { label: 'Verified', value: 'VERIFIED' },
+          { label: 'Pending', value: 'PENDING' },
+          { label: 'Rejected', value: 'REJECTED' },
+        ]} />
+        <Select className="crm-filter" value={statusFilter} onChange={setStatusFilter} options={[
+          { label: 'All Statuses', value: 'ALL' },
+          { label: 'Active', value: 'ACTIVE' },
+          { label: 'Inactive', value: 'INACTIVE' },
+          { label: 'Blacklisted', value: 'BLACKLISTED' },
+        ]} />
+        <Select className="crm-filter" value={riskFilter} onChange={setRiskFilter} options={[
+          { label: 'All Risks', value: 'ALL' },
+          { label: 'Low', value: 'LOW' },
+          { label: 'Medium', value: 'MEDIUM' },
+          { label: 'High', value: 'HIGH' },
+        ]} />
+        <Select className="crm-filter" value={sourceFilter} onChange={setSourceFilter} options={[
+          { label: 'All Sources', value: 'ALL' },
+          { label: 'Portal', value: 'Portal' },
+          { label: 'Broker', value: 'Broker' },
+          { label: 'Branch', value: 'Branch' },
+          { label: 'Campaign', value: 'Campaign' },
+        ]} />
+        <Input
+          value={organizationFilter}
+          onChange={(e) => setOrganizationFilter(e.target.value)}
+          className="crm-filter"
+          placeholder="Organization ID"
+          allowClear
+        />
+        <Input
+          value={assignedAgentFilter}
+          onChange={(e) => setAssignedAgentFilter(e.target.value)}
+          className="crm-filter"
+          placeholder="Assigned Agent ID"
+          allowClear
+        />
+      </div>
+
       {loading ? (
         <div className="section-card" style={{ padding: 36, textAlign: 'center' }}>
           <Spin size="large" />
         </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
-          {contacts.map(c => (
-            <div key={c.id} className="section-card" style={{ padding: '18px 20px', cursor: 'pointer' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
-                <div style={{
-                  width: 44, height: 44, borderRadius: '50%',
-                  background: 'linear-gradient(135deg,#2563EB,#7C3AED)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: '#fff', fontWeight: 700, fontSize: 16, flexShrink: 0,
-                }}>
-                  {c.name[0]}
+      ) : isMobile ? (
+        <div className="crm-mobile-list-wrap">
+          <div className="crm-mobile-list">
+            {paginatedClients.map((row) => (
+              <Card key={row.id} className="crm-mobile-card" size="small">
+                <div className="crm-mobile-head">
+                  <div className="crm-client-cell">
+                    <div className="crm-avatar">{row.fullName.charAt(0).toUpperCase()}</div>
+                    <div>
+                      <div className="crm-client-name">{row.fullName}</div>
+                      <div className="crm-client-sub">{row.companyName}</div>
+                    </div>
+                  </div>
+                  <Tag color={row.clientType === 'CORPORATE' ? 'geekblue' : 'cyan'}>
+                    {row.clientType === 'CORPORATE' ? 'Corporate' : 'Individual'}
+                  </Tag>
                 </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--c-text-1)' }}>{c.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--c-text-3)' }}>{c.company}</div>
-                </div>
-                <span className={`badge ${c.type === 'Corporate' ? 'badge-processing' : 'badge-active'}`} style={{ marginLeft: 'auto', fontSize: 11 }}>
-                  {c.type}
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--c-text-3)' }}>
-                  <MailOutlined /> {c.email}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--c-text-3)' }}>
-                  <PhoneOutlined /> {c.phone}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 0, borderTop: '1px solid var(--c-border)', paddingTop: 12 }}>
-                <div style={{ flex: 1, textAlign: 'center' }}>
-                  <div style={{ fontSize: 12, color: 'var(--c-text-4)' }}>KYC Status</div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-primary)' }}>{c.kycStatus}</div>
-                </div>
-                <div style={{ flex: 1, textAlign: 'center', borderLeft: '1px solid var(--c-border)' }}>
-                  <div style={{ fontSize: 12, color: 'var(--c-text-4)' }}>Account</div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: c.isActive ? 'var(--c-emerald)' : '#DC2626' }}>
-                    {c.isActive ? 'Active' : 'Inactive'}
+
+                <div className="crm-mobile-meta">
+                  <div>
+                    <span>Email</span>
+                    <strong>{row.email}</strong>
+                  </div>
+                  <div>
+                    <span>Phone</span>
+                    <strong>{row.phone}</strong>
+                  </div>
+                  <div>
+                    <span>KYC</span>
+                    <strong>{row.kycStatus}</strong>
+                  </div>
+                  <div>
+                    <span>Risk</span>
+                    <strong>{row.riskRating === 'UNSPECIFIED' ? 'N/A' : row.riskRating}</strong>
                   </div>
                 </div>
-              </div>
-            </div>
-          ))}
+
+                <Space className="crm-mobile-actions" size={8}>
+                  <Button size="small" icon={<EyeOutlined />} onClick={() => openClientDrawer(row, 'view')}>View</Button>
+                  <Button size="small" icon={<EditOutlined />} onClick={() => openClientDrawer(row, 'edit')}>Edit</Button>
+                  <Button
+                    size="small"
+                    danger={row.isActive}
+                    icon={row.isActive ? <StopOutlined /> : <UserSwitchOutlined />}
+                    onClick={() => toggleClientStatus(row)}
+                  >
+                    {row.isActive ? 'Disable' : 'Enable'}
+                  </Button>
+                </Space>
+              </Card>
+            ))}
+          </div>
+
+          <div className="crm-mobile-pagination">
+            <Pagination
+              current={currentPage}
+              pageSize={pageSize}
+              total={filteredClients.length}
+              showSizeChanger
+              pageSizeOptions={['6', '8', '12']}
+              onChange={(page, size) => {
+                setCurrentPage(page);
+                setPageSize(size);
+              }}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="crm-table-wrap">
+          <Table
+            rowKey="id"
+            columns={columns}
+            dataSource={filteredClients}
+            pagination={{
+              current: currentPage,
+              pageSize,
+              total: filteredClients.length,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              pageSizeOptions: ['8', '12', '20', '40'],
+              showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} clients`,
+              onChange: (page, size) => {
+                setCurrentPage(page);
+                setPageSize(size);
+              },
+            }}
+            scroll={isNarrow ? { x: 980 } : undefined}
+            locale={{ emptyText: 'No clients match your current filters.' }}
+          />
         </div>
       )}
-    </>
+
+      <Drawer
+        title={drawerMode === 'create' ? 'Create Client Profile' : drawerMode === 'edit' ? 'Edit Client Profile' : 'Client Preview'}
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        width={screens.xs ? '100%' : screens.md ? 760 : 820}
+        destroyOnHidden
+        className="crm-drawer"
+        extra={
+          drawerMode !== 'view' ? (
+            <Space>
+              <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
+              <Button type="primary" loading={saving} onClick={handleSave}>
+                {drawerMode === 'create' ? 'Create Profile' : 'Save Changes'}
+              </Button>
+            </Space>
+          ) : undefined
+        }
+      >
+        <Form form={form} layout="vertical" disabled={drawerMode === 'view'} initialValues={emptyFormDefaults}>
+          <FormSection title="Workflow Controls" subtitle="Client lifecycle, assignment, and organization mapping">
+            <Col xs={24} md={8}>
+              <Form.Item label="Status" name="status" rules={[{ required: true }]}>
+                <Select options={[
+                  { label: 'Active', value: 'ACTIVE' },
+                  { label: 'Inactive', value: 'INACTIVE' },
+                  { label: 'Blacklisted', value: 'BLACKLISTED' },
+                ]} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Source" name="source" rules={[{ required: true }]}>
+                <Input placeholder="Website / Branch / Broker" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Risk Score" name="riskScore">
+                <Input type="number" placeholder="0 - 100" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Organization ID" name="organizationId" rules={[uuidRule('Organization ID')]}>
+                <Input placeholder="UUID" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Assigned Agent ID" name="assignedAgentId" rules={[uuidRule('Assigned Agent ID')]}>
+                <Input placeholder="UUID" />
+              </Form.Item>
+            </Col>
+          </FormSection>
+
+          <FormSection title="Identity" subtitle="Core profile attributes for onboarding and policy eligibility">
+            <Col xs={24} md={12}>
+              <Form.Item label="First Name" name="firstName" rules={[{ required: true, message: 'First name is required' }]}>
+                <Input placeholder="Enter first name" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Middle Name" name="middleName">
+                <Input placeholder="Enter middle name" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Last Name" name="lastName" rules={[{ required: true, message: 'Last name is required' }]}>
+                <Input placeholder="Enter last name" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Client Type" name="clientType" rules={[{ required: true }]}>
+                <Select options={[{ label: 'Individual', value: 'INDIVIDUAL' }, { label: 'Corporate', value: 'CORPORATE' }]} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Date of Birth" name="dob" rules={[isoDateRule('Date of Birth')]}>
+                <Input type="date" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Gender" name="gender">
+                <Input placeholder="MALE / FEMALE / OTHER" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Marital Status" name="maritalStatus">
+                <Input placeholder="SINGLE / MARRIED" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Nationality" name="nationality">
+                <Input placeholder="Mauritian" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Source Channel" name="sourceChannel" rules={[{ required: true }]}>
+                <Select options={[
+                  { label: 'Portal', value: 'Portal' },
+                  { label: 'Broker', value: 'Broker' },
+                  { label: 'Branch', value: 'Branch' },
+                  { label: 'Campaign', value: 'Campaign' },
+                ]} />
+              </Form.Item>
+            </Col>
+          </FormSection>
+
+          <FormSection title="Contact Channels" subtitle="Primary and secondary communication endpoints">
+            <Col xs={24} md={12}>
+              <Form.Item label="Email Address" name="email" rules={[{ required: true, type: 'email', message: 'Valid email is required' }]}>
+                <Input placeholder="client@domain.mu" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Mobile Number" name="phone" rules={[{ required: true, message: 'Phone number is required' }]}>
+                <Input placeholder="+230 ..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="WhatsApp" name="whatsapp">
+                <Input placeholder="+230 ..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="WhatsApp / Alternate" name="alternatePhone">
+                <Input placeholder="Optional alternate contact" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Website" name="website">
+                <Input placeholder="https://..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="KYC Status" name="kycStatus" rules={[{ required: true }]}>
+                <Select options={[
+                  { label: 'Pending', value: 'PENDING' },
+                  { label: 'Verified', value: 'VERIFIED' },
+                  { label: 'Rejected', value: 'REJECTED' },
+                ]} />
+              </Form.Item>
+            </Col>
+          </FormSection>
+
+          <FormSection title="Professional Snapshot" subtitle="Employment or company context for underwriting operations">
+            <Col xs={24} md={12}>
+              <Form.Item label="Company" name="companyName">
+                <Input placeholder="Organization or legal entity" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Role / Occupation" name="occupation">
+                <Input placeholder="Role or job title" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Industry" name="industry">
+                <Input placeholder="Sector or business type" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Risk Level" name="riskLevel" rules={[{ required: true }]}>
+                <Select options={[
+                  { label: 'Low', value: 'LOW' },
+                  { label: 'Medium', value: 'MEDIUM' },
+                  { label: 'High', value: 'HIGH' },
+                ]} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Risk Rating" name="riskRating" rules={[{ required: true }]}>
+                <Select options={[
+                  { label: 'Unspecified', value: 'UNSPECIFIED' },
+                  { label: 'Low', value: 'LOW' },
+                  { label: 'Medium', value: 'MEDIUM' },
+                  { label: 'High', value: 'HIGH' },
+                ]} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Employer Name" name="employerName">
+                <Input placeholder="Employer or Group" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Annual Income" name="annualIncome">
+                <Input type="number" placeholder="850000" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="NIC Number" name="nicNumber">
+                <Input placeholder="N123456" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Passport Number" name="passportNumber">
+                <Input placeholder="P123456" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="License Number" name="licenseNumber">
+                <Input placeholder="LIC-999" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="License Expiry" name="licenseExpiry" rules={[isoDateRule('License Expiry')]}>
+                <Input type="date" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Business Registration No" name="businessRegistrationNo">
+                <Input placeholder="BRN..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="VAT No" name="vatNo">
+                <Input placeholder="VAT..." />
+              </Form.Item>
+            </Col>
+          </FormSection>
+
+          <FormSection title="Address" subtitle="Location details for policy documents and claims correspondence">
+            <Col xs={24} md={8}>
+              <Form.Item label="Address Type" name="addressType">
+                <Input placeholder="REGISTERED" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={24}>
+              <Form.Item label="Address Line" name="addressLine1">
+                <Input placeholder="Street and locality" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={24}>
+              <Form.Item label="Address Line 2" name="addressLine2">
+                <Input placeholder="Optional" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="City" name="city">
+                <Input placeholder="City" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="State" name="state">
+                <Input placeholder="State" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Country" name="country">
+                <Input placeholder="Country" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Postal Code" name="postalCode">
+                <Input placeholder="Postal code" />
+              </Form.Item>
+            </Col>
+          </FormSection>
+
+          <FormSection title="Next Of Kin" subtitle="Relationship details for emergency and compliance records">
+            <Col xs={24} md={12}>
+              <Form.Item label="Name" name="nextOfKinName">
+                <Input placeholder="Jane Doe" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Relationship" name="nextOfKinRelationship">
+                <Input placeholder="Spouse" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Phone" name="nextOfKinPhone">
+                <Input placeholder="+230..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Email" name="nextOfKinEmail">
+                <Input placeholder="jane@example.com" />
+              </Form.Item>
+            </Col>
+          </FormSection>
+
+          <FormSection title="KYC & Documents" subtitle="Initial KYC record, linked evidence, and verification pipeline">
+            <Col xs={24} md={12}>
+              <Form.Item label="KYC Remarks" name="kycRemarks">
+                <Input placeholder="Initial KYC" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="KYC Risk Flag" name="kycRiskFlag">
+                <Select options={[
+                  { label: 'Normal', value: 'NORMAL' },
+                  { label: 'Watchlist', value: 'WATCHLIST' },
+                  { label: 'PEP', value: 'PEP' },
+                  { label: 'Sanctioned', value: 'SANCTIONED' },
+                ]} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="KYC Document Type" name="kycDocumentType">
+                <Input placeholder="passport" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="KYC Document URL" name="kycDocumentUrl">
+                <Input placeholder="https://storage/doc1.pdf" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Risk Factor ID" name="riskFactorId" rules={[uuidRule('Risk Factor ID')]}>
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select risk factor"
+                  options={riskFactors.map((factor) => ({
+                    label: `${factor.name}${factor.code ? ` (${factor.code})` : ''}`,
+                    value: factor.id,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Risk Factor Value" name="riskFactorValue">
+                <Input placeholder="Yes" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Risk Factor Score" name="riskFactorScore">
+                <Input type="number" placeholder="10" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="Document Type" name="documentType">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select document type"
+                  options={documentTypes.map((docType) => ({
+                    label: docType.name,
+                    value: docType.code || docType.name,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="Category" name="documentCategory">
+                <Input placeholder="KYC" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="File Name" name="documentFileName">
+                <Input placeholder="passport.pdf" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="File URL" name="documentFileUrl">
+                <Input placeholder="https://storage/passport.pdf" />
+              </Form.Item>
+            </Col>
+          </FormSection>
+        </Form>
+      </Drawer>
+    </div>
   );
 };
 
