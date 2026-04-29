@@ -527,6 +527,61 @@ body {
   color: var(--c-text-3);
 }
 
+.crm-save-notice .ant-notification-notice-message {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  margin-bottom: 8px;
+}
+.crm-save-notice .ant-notification-notice-description {
+  margin-right: 0;
+}
+.crm-save-notice .ant-notification-notice-close {
+  top: 16px;
+}
+.crm-save-notice-success {
+  border: 1px solid #bfdbfe;
+  border-left: 5px solid #1d4ed8;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #ffffff 0%, #f5f9ff 100%);
+  box-shadow: 0 14px 28px rgba(37, 99, 235, 0.16);
+}
+.crm-save-notice-error {
+  border: 1px solid #fecaca;
+  border-left: 5px solid #dc2626;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #ffffff 0%, #fff7f7 100%);
+  box-shadow: 0 14px 28px rgba(220, 38, 38, 0.14);
+}
+.crm-save-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--c-text-2);
+}
+.crm-save-notice-lead {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-text-1);
+}
+.crm-save-notice-caption {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-text-3);
+}
+.crm-save-notice-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.crm-save-notice-list li {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--c-text-2);
+}
+
 /* ─── Sidebar overlay (mobile) ────────────────── */
 .sidebar-overlay {
   position: fixed;

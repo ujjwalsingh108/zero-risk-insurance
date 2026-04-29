@@ -17,6 +17,7 @@ import {
   Table,
   Tag,
   message,
+  notification,
 } from 'antd';
 import type { Rule } from 'antd/es/form';
 import type { ColumnsType } from 'antd/es/table';
@@ -29,7 +30,7 @@ import {
   UserAddOutlined,
   UserSwitchOutlined,
 } from '@ant-design/icons';
-import { createClient, fetchClients, fetchDocumentTypes, fetchRiskFactors, updateClient } from '../../api';
+import { ApiError, createClient, fetchClients, fetchDocumentTypes, fetchRiskFactors, updateClient } from '../../api';
 import type { Client, ClientStatus, CreateClientPayload, DocumentType, RiskFactor, RiskRating } from '../../api/types';
 
 interface CRMClient {
@@ -186,6 +187,63 @@ const prettyDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const optionalText = (value?: string | null): string | undefined => {
+  const normalized = value?.trim();
+  return normalized ? normalized : undefined;
+};
+
+const toTitleCase = (value: string) =>
+  value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const humanizeFieldPath = (path: string): string => {
+  const segments = path.split('.').filter(Boolean);
+  const normalized = segments.filter((seg) => !/^\d+$/.test(seg));
+  const field = normalized[normalized.length - 1] ?? path;
+
+  if (normalized.includes('relationships') && field === 'email') return 'Next of kin email address';
+  if (normalized.includes('addresses') && field === 'state') return 'State';
+
+  return toTitleCase(field);
+};
+
+const normalizeSaveErrorMessages = (error: unknown): string[] => {
+  const rawMessage = error instanceof ApiError || error instanceof Error
+    ? error.message
+    : 'We could not save the profile right now.';
+
+  const entries = rawMessage
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (!entries.length) return ['We could not save the profile right now.'];
+
+  return entries.map((entry) => {
+    const isoMatch = entry.match(/^(.*?)\s+must be a valid ISO 8601 date string$/i);
+    if (isoMatch) {
+      return `${humanizeFieldPath(isoMatch[1].trim())} must be a valid date (YYYY-MM-DD).`;
+    }
+
+    const emailMatch = entry.match(/^(.*?)\s+must be an email$/i);
+    if (emailMatch) {
+      return `${humanizeFieldPath(emailMatch[1].trim())} is not a valid email address.`;
+    }
+
+    const notAllowedMatch = entry.match(/^(.*?)\.property\s+([a-zA-Z0-9_]+)\s+should not exist$/i);
+    if (notAllowedMatch) {
+      return `${toTitleCase(notAllowedMatch[2])} is not expected for this profile type. Leave it blank and try again.`;
+    }
+
+    const genericFieldMatch = entry.match(/^(.*?)\s+must\s+/i);
+    if (genericFieldMatch) {
+      return `${humanizeFieldPath(genericFieldMatch[1].trim())}: ${entry.slice(genericFieldMatch[1].length).trim()}`;
+    }
+
+    return entry;
+  });
 };
 
 const toCRMClient = (client: Client): CRMClient => {
@@ -564,9 +622,8 @@ const CRM: React.FC = () => {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (values: ClientFormValues) => {
     try {
-      const values = await form.validateFields();
       setSaving(true);
 
       const nowIso = new Date().toISOString();
@@ -581,49 +638,48 @@ const CRM: React.FC = () => {
         assignedAgentId: values.assignedAgentId?.trim() || undefined,
         individualDetails: values.clientType === 'INDIVIDUAL' ? {
           firstName: values.firstName,
-          middleName: values.middleName,
+          middleName: optionalText(values.middleName),
           lastName: values.lastName,
-          dob: values.dob,
-          gender: values.gender,
-          maritalStatus: values.maritalStatus,
-          nationality: values.nationality,
-          occupation: values.occupation,
-          employerName: values.employerName,
+          dob: optionalText(values.dob),
+          gender: optionalText(values.gender),
+          maritalStatus: optionalText(values.maritalStatus),
+          nationality: optionalText(values.nationality),
+          occupation: optionalText(values.occupation),
+          employerName: optionalText(values.employerName),
           annualIncome: values.annualIncome,
-          nicNumber: values.nicNumber,
-          passportNumber: values.passportNumber,
-          licenseNumber: values.licenseNumber,
-          licenseExpiry: values.licenseExpiry,
+          nicNumber: optionalText(values.nicNumber),
+          passportNumber: optionalText(values.passportNumber),
+          licenseNumber: optionalText(values.licenseNumber),
+          licenseExpiry: optionalText(values.licenseExpiry),
         } : undefined,
         corporateDetails: values.clientType === 'CORPORATE' ? {
-          companyName: values.companyName,
-          businessRegistrationNo: values.businessRegistrationNo,
-          vatNo: values.vatNo,
-          industry: values.industry,
+          companyName: optionalText(values.companyName),
+          businessRegistrationNo: optionalText(values.businessRegistrationNo),
+          vatNo: optionalText(values.vatNo),
+          industry: optionalText(values.industry),
         } : undefined,
         addresses: [{
-          addressType: values.addressType || 'REGISTERED',
-          line1: values.addressLine1,
-          line2: values.addressLine2,
-          city: values.city,
-          state: values.state,
-          postalCode: values.postalCode,
-          country: values.country,
+          addressType: optionalText(values.addressType) || 'REGISTERED',
+          line1: optionalText(values.addressLine1),
+          line2: optionalText(values.addressLine2),
+          city: optionalText(values.city),
+          postalCode: optionalText(values.postalCode),
+          country: optionalText(values.country),
         }],
         contacts: [{
           email: values.email,
           phone: values.phone,
-          whatsapp: values.whatsapp,
-          alternatePhone: values.alternatePhone,
-          website: values.website,
+          whatsapp: optionalText(values.whatsapp),
+          alternatePhone: optionalText(values.alternatePhone),
+          website: optionalText(values.website),
           isPrimary: true,
         }],
-        relationships: values.nextOfKinName ? [{
+        relationships: optionalText(values.nextOfKinName) ? [{
           type: 'NEXT_OF_KIN',
-          name: values.nextOfKinName,
-          relationship: values.nextOfKinRelationship,
-          phone: values.nextOfKinPhone,
-          email: values.nextOfKinEmail,
+          name: optionalText(values.nextOfKinName),
+          relationship: optionalText(values.nextOfKinRelationship),
+          phone: optionalText(values.nextOfKinPhone),
+          email: optionalText(values.nextOfKinEmail),
         }] : [],
         agentAssignments: values.assignedAgentId ? [{
           agentId: values.assignedAgentId,
@@ -633,10 +689,10 @@ const CRM: React.FC = () => {
         kycRecords: [{
           status: values.kycStatus,
           riskFlag: normalizeRiskFlag(values.kycRiskFlag),
-          remarks: values.kycRemarks,
-          documents: values.kycDocumentUrl ? [{
-            documentType: values.kycDocumentType,
-            documentUrl: values.kycDocumentUrl,
+          remarks: optionalText(values.kycRemarks),
+          documents: optionalText(values.kycDocumentUrl) ? [{
+            documentType: optionalText(values.kycDocumentType),
+            documentUrl: optionalText(values.kycDocumentUrl),
             status: 'PENDING',
             uploadedAt: nowIso,
           }] : [],
@@ -647,16 +703,16 @@ const CRM: React.FC = () => {
           assessedAt: nowIso,
           assessedBy: values.assignedAgentId,
         }],
-        riskFactorValues: values.riskFactorId ? [{
-          riskFactorId: values.riskFactorId,
-          value: values.riskFactorValue,
+        riskFactorValues: optionalText(values.riskFactorId) ? [{
+          riskFactorId: optionalText(values.riskFactorId),
+          value: optionalText(values.riskFactorValue),
           score: values.riskFactorScore,
         }] : [],
-        documents: values.documentFileUrl ? [{
-          documentType: values.documentType,
-          category: values.documentCategory,
-          fileName: values.documentFileName,
-          fileUrl: values.documentFileUrl,
+        documents: optionalText(values.documentFileUrl) ? [{
+          documentType: optionalText(values.documentType),
+          category: optionalText(values.documentCategory),
+          fileName: optionalText(values.documentFileName),
+          fileUrl: optionalText(values.documentFileUrl),
           status: 'PENDING',
           isVerified: false,
           uploadedBy: values.assignedAgentId,
@@ -678,9 +734,38 @@ const CRM: React.FC = () => {
       await loadClients();
 
       setDrawerOpen(false);
-      message.success(drawerMode === 'create' ? 'Client profile created' : 'Client profile updated');
-    } catch {
-      // Field validation errors are shown inline by Antd Form.
+      notification.success({
+        className: 'crm-save-notice crm-save-notice-success',
+        placement: 'topRight',
+        duration: 3.5,
+        message: drawerMode === 'create' ? 'Profile Created' : 'Profile Updated',
+        description: (
+          <div className="crm-save-notice-body">
+            <p className="crm-save-notice-lead">
+              {drawerMode === 'create' ? 'Client profile has been saved successfully.' : 'Your client changes have been saved successfully.'}
+            </p>
+            <p className="crm-save-notice-caption">The form sheet is now closed and the list is refreshed.</p>
+          </div>
+        ),
+      });
+    } catch (err) {
+      const details = normalizeSaveErrorMessages(err);
+      notification.error({
+        className: 'crm-save-notice crm-save-notice-error',
+        placement: 'topRight',
+        duration: 6,
+        message: 'Save Failed',
+        description: (
+          <div className="crm-save-notice-body">
+            <p className="crm-save-notice-lead">Please review these fields and try again:</p>
+            <ul className="crm-save-notice-list">
+              {details.slice(0, 5).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ),
+      });
     } finally {
       setSaving(false);
     }
@@ -981,14 +1066,36 @@ const CRM: React.FC = () => {
           drawerMode !== 'view' ? (
             <Space>
               <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
-              <Button type="primary" loading={saving} onClick={handleSave}>
+              <Button type="primary" loading={saving} htmlType="submit" form="crm-client-form">
                 {drawerMode === 'create' ? 'Create Profile' : 'Save Changes'}
               </Button>
             </Space>
           ) : undefined
         }
       >
-        <Form form={form} layout="vertical" disabled={drawerMode === 'view'} initialValues={emptyFormDefaults}>
+        <Form
+          id="crm-client-form"
+          form={form}
+          layout="vertical"
+          disabled={drawerMode === 'view'}
+          initialValues={emptyFormDefaults}
+          onFinish={handleSave}
+          onFinishFailed={({ errorFields }) => {
+            if (!errorFields.length) return;
+            form.scrollToField(errorFields[0].name, { behavior: 'smooth', block: 'center' });
+            notification.error({
+              className: 'crm-save-notice crm-save-notice-error',
+              placement: 'topRight',
+              message: 'Validation Needed',
+              description: (
+                <div className="crm-save-notice-body">
+                  <p className="crm-save-notice-lead">Some required fields are incomplete.</p>
+                  <p className="crm-save-notice-caption">We highlighted the first field that needs attention.</p>
+                </div>
+              ),
+            });
+          }}
+        >
           <FormSection title="Workflow Controls" subtitle="Client lifecycle, assignment, and organization mapping">
             <Col xs={24} md={8}>
               <Form.Item label="Status" name="status" rules={[{ required: true }]}>
@@ -1049,12 +1156,21 @@ const CRM: React.FC = () => {
             </Col>
             <Col xs={24} md={12}>
               <Form.Item label="Gender" name="gender">
-                <Input placeholder="MALE / FEMALE / OTHER" />
+                <Select placeholder="Select gender" options={[
+                  { label: 'Male', value: 'MALE' },
+                  { label: 'Female', value: 'FEMALE' },
+                  { label: 'Other', value: 'OTHER' },
+                ]} allowClear />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
               <Form.Item label="Marital Status" name="maritalStatus">
-                <Input placeholder="SINGLE / MARRIED" />
+                <Select placeholder="Select marital status" options={[
+                  { label: 'Single', value: 'SINGLE' },
+                  { label: 'Married', value: 'MARRIED' },
+                  { label: 'Divorced', value: 'DIVORCED' },
+                  { label: 'Widowed', value: 'WIDOWED' },
+                ]} allowClear />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
