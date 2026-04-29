@@ -3,7 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 
 import AppLayout from '../components/layout/AppLayout';
 import Login from '../pages/auth/Login';
-import Signup from '../pages/auth/Signup';
+// import Signup from '../pages/auth/Signup'; // Signup disabled - admin invitation based user creation
 import { ForgotPassword, OTPVerification } from '../pages/auth/ForgotPassword';
 import Dashboard from '../pages/dashboard/Dashboard';
 import PolicyList from '../pages/policies/PolicyList';
@@ -26,7 +26,7 @@ const AppRouter: React.FC = () => (
 
     {/* Auth routes */}
     <Route path="/login" element={<Login />} />
-    <Route path="/signup" element={<Signup />} />
+    {/* <Route path="/signup" element={<Signup />} /> */} {/* Signup disabled - admin invitation based user creation */}
     <Route path="/forgot-password" element={<ForgotPassword />} />
     <Route path="/verify-otp" element={<OTPVerification />} />
 

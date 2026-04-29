@@ -32,6 +32,23 @@ const Login: React.FC = () => {
     }
   };
 
+  const onUseDemoAccount = async () => {
+    setLoading(true);
+
+    try {
+      // Default admin credentials
+      const response = await login('admin@zerorisk.mu', 'Admin@123');
+      setAuthSession(response);
+      message.success('Signed in with demo account');
+      navigate('/dashboard');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unable to sign in with demo account';
+      message.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="auth-shell">
       {/* Left – branded panel */}
@@ -128,11 +145,13 @@ const Login: React.FC = () => {
           </Form.Item>
         </Form>
 
+        {/* Divider and demo account section commented out - admin invitation based signup
         <Divider style={{ color: '#94A3B8', fontSize: 12 }}>or continue with demo</Divider>
 
         <Button
           block
-          onClick={() => message.info('Sign in with your backend API credentials')}
+          onClick={onUseDemoAccount}
+          loading={loading}
           style={{
             height: 44, borderRadius: 10, borderColor: 'var(--c-border)',
             fontSize: 14, fontWeight: 600, color: 'var(--c-text-2)',
@@ -145,6 +164,21 @@ const Login: React.FC = () => {
           Don't have an account?{' '}
           <a onClick={() => navigate('/signup')}>Create one</a>
         </div>
+        */}
+
+        <Divider style={{ color: '#94A3B8', fontSize: 12 }}>admin portal</Divider>
+
+        <Button
+          block
+          onClick={onUseDemoAccount}
+          loading={loading}
+          style={{
+            height: 44, borderRadius: 10, borderColor: 'var(--c-border)',
+            fontSize: 14, fontWeight: 600, color: 'var(--c-text-2)',
+          }}
+        >
+          🧪 Use Demo Admin Account
+        </Button>
 
         <div style={{ marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--c-border)', textAlign: 'center' }}>
           <p style={{ fontSize: 12, color: 'var(--c-text-4)', lineHeight: 1.8 }}>
