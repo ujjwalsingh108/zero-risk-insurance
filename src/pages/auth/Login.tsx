@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Form, Input, Button, Checkbox, Divider, message } from 'antd';
 import {
   LockOutlined, MailOutlined, EyeOutlined, EyeInvisibleOutlined,
-  SafetyCertificateOutlined, FileTextOutlined, TeamOutlined,
+  SafetyCertificateOutlined, FileTextOutlined, TeamOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import { login, setAuthSession } from '../../api';
 
@@ -15,6 +15,15 @@ interface LoginValues {
 const Login: React.FC = () => {
   const navigate  = useNavigate();
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, []);
 
   const onFinish = async (values: LoginValues) => {
     setLoading(true);
@@ -101,7 +110,7 @@ const Login: React.FC = () => {
         <div className="auth-form-title">Welcome back 👋</div>
         <div className="auth-form-sub">Sign in to your Zero-Risk Insurance account to continue</div>
 
-        <Form layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
+        <Form className="auth-login-form" layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
           <Form.Item
             label="Email address"
             name="email"
@@ -122,7 +131,7 @@ const Login: React.FC = () => {
             />
           </Form.Item>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24, marginTop: -8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 14, marginTop: -2 }}>
             <Checkbox style={{ fontSize: 13 }}>Remember me</Checkbox>
             <a
               onClick={() => navigate('/forgot-password')}
@@ -166,19 +175,20 @@ const Login: React.FC = () => {
         </div>
         */}
 
-        <Divider style={{ color: '#94A3B8', fontSize: 12 }}>admin portal</Divider>
+        <Divider className="auth-admin-divider" style={{ color: '#94A3B8', fontSize: 12 }}>admin portal</Divider>
 
-        <Button
-          block
-          onClick={onUseDemoAccount}
-          loading={loading}
-          style={{
-            height: 44, borderRadius: 10, borderColor: 'var(--c-border)',
-            fontSize: 14, fontWeight: 600, color: 'var(--c-text-2)',
-          }}
-        >
-          🧪 Use Demo Admin Account
-        </Button>
+        <div className="auth-demo-card">
+          <p className="auth-demo-caption">Quick access for internal testing</p>
+          <Button
+            block
+            onClick={onUseDemoAccount}
+            loading={loading}
+            className="auth-demo-btn"
+            icon={<ThunderboltOutlined />}
+          >
+            Use Demo Admin Account
+          </Button>
+        </div>
 
         <div style={{ marginTop: 40, paddingTop: 24, borderTop: '1px solid var(--c-border)', textAlign: 'center' }}>
           <p style={{ fontSize: 12, color: 'var(--c-text-4)', lineHeight: 1.8 }}>

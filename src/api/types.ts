@@ -6,6 +6,9 @@ export type PolicyType = 'AUTO' | 'HOME' | 'LIFE' | 'HEALTH' | 'COMMERCIAL';
 export type ClientType = 'INDIVIDUAL' | 'CORPORATE';
 export type RiskRating = 'LOW' | 'MEDIUM' | 'HIGH';
 export type KycStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+export type ClientStatus = 'ACTIVE' | 'INACTIVE' | 'BLACKLISTED';
+export type RiskFlag = 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED';
+export type DocumentReviewStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 
 export interface User {
   id: string;
@@ -72,6 +75,12 @@ export interface Policy {
 export interface Client {
   id: string;
   clientType: ClientType;
+  status?: ClientStatus;
+  source?: string | null;
+  organizationId?: string | null;
+  assignedAgentId?: string | null;
+  riskLevel?: RiskRating | null;
+  riskScore?: number | null;
   firstName: string | null;
   lastName: string | null;
   companyName: string | null;
@@ -103,4 +112,235 @@ export interface Client {
   updatedAt: string;
   createdBy: string | null;
   isActive: boolean;
+  individualDetails?: ClientIndividualDetails | null;
+  corporateDetails?: ClientCorporateDetails | null;
+  addresses?: ClientAddress[];
+  contacts?: ClientContact[];
+  relationships?: ClientRelationship[];
+  agentAssignments?: ClientAgentAssignment[];
+  kycRecords?: ClientKycRecord[];
+  riskAssessments?: ClientRiskAssessment[];
+  riskFactorValues?: ClientRiskFactorValue[];
+  documents?: ClientDocument[];
 }
+
+export interface ClientIndividualDetails {
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  dob?: string;
+  gender?: string;
+  maritalStatus?: string;
+  nationality?: string;
+  occupation?: string;
+  employerName?: string;
+  annualIncome?: number;
+  nicNumber?: string;
+  passportNumber?: string;
+  licenseNumber?: string;
+  licenseExpiry?: string;
+}
+
+export interface ClientCorporateDetails {
+  companyName?: string;
+  businessRegistrationNo?: string;
+  businessRegistrationCountry?: string;
+  vatNo?: string;
+  businessType?: string;
+  industry?: string;
+  accountName?: string;
+  subAccountName?: string;
+}
+
+export interface ClientAddress {
+  addressType?: string;
+  line1?: string;
+  line2?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+}
+
+export interface ClientContact {
+  email?: string;
+  phone?: string;
+  whatsapp?: string;
+  alternatePhone?: string;
+  website?: string;
+  isPrimary?: boolean;
+}
+
+export interface ClientRelationship {
+  type?: string;
+  name?: string;
+  relationship?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+}
+
+export interface ClientAgentAssignment {
+  agentId?: string;
+  assignedAt?: string;
+  isActive?: boolean;
+}
+
+export interface ClientKycDocument {
+  documentType?: string;
+  documentUrl?: string;
+  status?: DocumentReviewStatus;
+  uploadedAt?: string;
+}
+
+export interface ClientKycRecord {
+  id?: string;
+  status?: KycStatus;
+  riskFlag?: RiskFlag;
+  remarks?: string;
+  documents?: ClientKycDocument[];
+}
+
+export interface ClientRiskAssessment {
+  score?: number;
+  riskLevel?: RiskRating;
+  assessedAt?: string;
+  assessedBy?: string;
+}
+
+export interface ClientRiskFactorValue {
+  riskFactorId?: string;
+  value?: string;
+  score?: number;
+}
+
+export interface ClientDocumentVerification {
+  status?: DocumentReviewStatus;
+  remarks?: string;
+}
+
+export interface ClientDocumentAlert {
+  alertType?: string;
+  alertDate?: string;
+  isResolved?: boolean;
+}
+
+export interface ClientDocument {
+  id?: string;
+  documentType?: string;
+  category?: string;
+  fileName?: string;
+  fileUrl?: string;
+  mimeType?: string;
+  fileSize?: number;
+  issueDate?: string;
+  expiryDate?: string;
+  status?: DocumentReviewStatus;
+  isVerified?: boolean;
+  uploadedBy?: string;
+  verifications?: ClientDocumentVerification[];
+  alerts?: ClientDocumentAlert[];
+}
+
+export interface RiskFactor {
+  id: string;
+  name: string;
+  code?: string;
+  category?: string;
+  description?: string;
+  weight?: number;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateRiskFactorPayload {
+  name: string;
+  code?: string;
+  category?: string;
+  description?: string;
+  weight?: number;
+  isActive?: boolean;
+}
+
+export type UpdateRiskFactorPayload = Partial<CreateRiskFactorPayload>;
+
+export interface DocumentType {
+  id: string;
+  name: string;
+  code?: string;
+  category?: string;
+  description?: string;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateDocumentTypePayload {
+  name: string;
+  code?: string;
+  category?: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export type UpdateDocumentTypePayload = Partial<CreateDocumentTypePayload>;
+
+export interface CreateClientKycRecordPayload {
+  status?: KycStatus;
+  riskFlag?: RiskFlag;
+  remarks?: string;
+}
+
+export type UpdateClientKycRecordPayload = Partial<CreateClientKycRecordPayload>;
+
+export interface CreateClientDocumentPayload {
+  documentType?: string;
+  category?: string;
+  fileName?: string;
+  fileUrl?: string;
+  mimeType?: string;
+  fileSize?: number;
+  issueDate?: string;
+  expiryDate?: string;
+  status?: DocumentReviewStatus;
+  isVerified?: boolean;
+  uploadedBy?: string;
+}
+
+export type UpdateClientDocumentPayload = Partial<CreateClientDocumentPayload>;
+
+export interface CreateDocumentVerificationPayload {
+  status?: DocumentReviewStatus;
+  remarks?: string;
+}
+
+export interface CreateDocumentAlertPayload {
+  alertType?: string;
+  alertDate?: string;
+  isResolved?: boolean;
+}
+
+export type UpdateDocumentAlertPayload = Partial<CreateDocumentAlertPayload>;
+
+export interface CreateClientPayload {
+  clientType: ClientType;
+  organizationId?: string;
+  source?: string;
+  status?: ClientStatus;
+  riskLevel?: RiskRating;
+  riskScore?: number;
+  assignedAgentId?: string;
+  individualDetails?: ClientIndividualDetails;
+  corporateDetails?: ClientCorporateDetails;
+  addresses?: ClientAddress[];
+  contacts?: ClientContact[];
+  relationships?: ClientRelationship[];
+  agentAssignments?: ClientAgentAssignment[];
+  kycRecords?: ClientKycRecord[];
+  riskAssessments?: ClientRiskAssessment[];
+  riskFactorValues?: ClientRiskFactorValue[];
+  documents?: ClientDocument[];
+}
+
+export type UpdateClientPayload = Partial<CreateClientPayload>;
