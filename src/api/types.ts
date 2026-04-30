@@ -7,7 +7,7 @@ export type ClientType = 'INDIVIDUAL' | 'CORPORATE';
 export type RiskRating = 'LOW' | 'MEDIUM' | 'HIGH';
 export type KycStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type ClientStatus = 'ACTIVE' | 'INACTIVE' | 'BLACKLISTED';
-export type RiskFlag = 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED';
+export type RiskFlag = 'NORMAL' | 'SUSPICIOUS';
 export type DocumentReviewStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 
 export interface User {
@@ -142,22 +142,22 @@ export interface ClientIndividualDetails {
 }
 
 export interface ClientCorporateDetails {
-  companyName?: string;
-  businessRegistrationNo?: string;
-  businessRegistrationCountry?: string;
-  vatNo?: string;
-  businessType?: string;
+  corporateName?: string;
+  tradeName?: string;
+  brn?: string;
+  vatNumber?: string;
+  incorporationDate?: string;
+  legalStructure?: string;
   industry?: string;
-  accountName?: string;
-  subAccountName?: string;
+  productsServices?: string;
 }
 
 export interface ClientAddress {
   addressType?: string;
   line1?: string;
   line2?: string;
+  line3?: string;
   city?: string;
-  state?: string;
   postalCode?: string;
   country?: string;
 }

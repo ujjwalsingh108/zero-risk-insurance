@@ -30,7 +30,7 @@ import {
   UserAddOutlined,
   UserSwitchOutlined,
 } from '@ant-design/icons';
-import { ApiError, createClient, fetchClients, fetchDocumentTypes, fetchRiskFactors, updateClient } from '../../api';
+import { ApiError, createClient, fetchClientById, fetchClients, fetchDocumentTypes, fetchRiskFactors, updateClient } from '../../api';
 import type { Client, ClientStatus, CreateClientPayload, DocumentType, RiskFactor, RiskRating } from '../../api/types';
 
 interface CRMClient {
@@ -79,38 +79,52 @@ interface ClientFormValues {
   clientType: Client['clientType'];
   kycStatus: Client['kycStatus'];
   riskLevel: RiskRating;
-  riskRating: CRMClient['riskRating'];
   annualIncome?: number;
   employerName?: string;
   nicNumber?: string;
   passportNumber?: string;
   licenseNumber?: string;
   licenseExpiry?: string;
-  companyName?: string;
-  businessRegistrationNo?: string;
-  vatNo?: string;
+  // individual identity
   occupation?: string;
+  // corporate details
+  corporateName?: string;
+  tradeName?: string;
+  brn?: string;
+  vatNumber?: string;
+  incorporationDate?: string;
+  legalStructure?: string;
+  productsServices?: string;
   industry?: string;
-  sourceChannel: CRMClient['sourceChannel'];
+  // address
   addressType?: string;
   addressLine1?: string;
   addressLine2?: string;
-  state?: string;
+  addressLine3?: string;
   city?: string;
   country?: string;
   postalCode?: string;
+  // next of kin
   nextOfKinName?: string;
   nextOfKinRelationship?: string;
+  nextOfKinAddress?: string;
   nextOfKinPhone?: string;
   nextOfKinEmail?: string;
+  // kyc
   kycRemarks?: string;
-  kycRiskFlag?: 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED';
+  kycRiskFlag?: 'NORMAL' | 'SUSPICIOUS';
   kycDocumentType?: string;
   kycDocumentUrl?: string;
+  // documents
   documentType?: string;
   documentCategory?: string;
   documentFileName?: string;
   documentFileUrl?: string;
+  documentMimeType?: string;
+  documentFileSize?: number;
+  documentIssueDate?: string;
+  documentExpiryDate?: string;
+  // risk factors
   riskFactorId?: string;
   riskFactorValue?: string;
   riskFactorScore?: number;
@@ -120,43 +134,127 @@ type DrawerMode = 'create' | 'edit' | 'view';
 const { useBreakpoint } = Grid;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const normalizeEnumValue = (value?: string | null): string =>
-  (value ?? '').trim().toUpperCase().replace(/[-\s]+/g, '_');
-
 const normalizeClientType = (value?: string | null): Client['clientType'] =>
-  normalizeEnumValue(value) === 'CORPORATE' ? 'CORPORATE' : 'INDIVIDUAL';
+  (value ?? '').trim().toUpperCase() === 'CORPORATE' ? 'CORPORATE' : 'INDIVIDUAL';
 
 const normalizeClientStatus = (value?: string | null): ClientStatus => {
-  const normalized = normalizeEnumValue(value);
-  if (normalized === 'INACTIVE') return 'INACTIVE';
-  if (normalized === 'BLACKLISTED') return 'BLACKLISTED';
+  const v = (value ?? '').trim().toUpperCase();
+  if (v === 'INACTIVE') return 'INACTIVE';
+  if (v === 'BLACKLISTED') return 'BLACKLISTED';
   return 'ACTIVE';
 };
 
 const normalizeKycStatus = (value?: string | null): Client['kycStatus'] => {
-  const normalized = normalizeEnumValue(value);
-  if (normalized === 'VERIFIED') return 'VERIFIED';
-  if (normalized === 'REJECTED') return 'REJECTED';
+  const v = (value ?? '').trim().toUpperCase();
+  if (v === 'VERIFIED') return 'VERIFIED';
+  if (v === 'REJECTED') return 'REJECTED';
   return 'PENDING';
 };
 
 const normalizeRiskRating = (value?: string | null): CRMClient['riskRating'] => {
-  const normalized = normalizeEnumValue(value);
-  if (normalized === 'LOW' || normalized === 'MEDIUM' || normalized === 'HIGH') return normalized;
+  const v = (value ?? '').trim().toUpperCase();
+  if (v === 'LOW' || v === 'MEDIUM' || v === 'HIGH') return v;
   return 'UNSPECIFIED';
 };
 
 const normalizeRiskLevel = (value?: string | null): RiskRating => {
-  const normalized = normalizeEnumValue(value);
-  if (normalized === 'MEDIUM') return 'MEDIUM';
-  if (normalized === 'HIGH') return 'HIGH';
+  const v = (value ?? '').trim().toUpperCase();
+  if (v === 'MEDIUM') return 'MEDIUM';
+  if (v === 'HIGH') return 'HIGH';
   return 'LOW';
 };
 
-const normalizeRiskFlag = (value?: string | null): 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED' => {
-  const normalized = normalizeEnumValue(value);
-  if (normalized === 'WATCHLIST' || normalized === 'PEP' || normalized === 'SANCTIONED') return normalized;
+const normalizeRiskFlag = (value?: string | null): 'NORMAL' | 'SUSPICIOUS' => {
+  if ((value ?? '').trim().toUpperCase() === 'SUSPICIOUS') return 'SUSPICIOUS';
   return 'NORMAL';
+};
+
+const normalizeAddressType = (value?: string | null): 'REGISTERED' | 'BUSINESS' | 'CORRESPONDENCE' => {
+  const v = (value ?? '').trim().toUpperCase();
+  if (v === 'BUSINESS') return 'BUSINESS';
+  if (v === 'CORRESPONDENCE') return 'CORRESPONDENCE';
+  return 'REGISTERED';
+};
+
+const normalizeRelationshipType = (value?: string | null): string =>
+  (value ?? '').trim().toUpperCase().replace(/[-\s]+/g, '_');
+
+const toFormValuesFromClient = (client: Client): ClientFormValues => {
+  const primaryContact = client.contacts?.find((x) => x.isPrimary) ?? client.contacts?.[0];
+  const primaryAddress = client.addresses?.[0];
+  const nextOfKin = client.relationships?.find((x) => normalizeRelationshipType(x.type) === 'NEXT_OF_KIN')
+    ?? client.relationships?.[0];
+  const kycRecord = client.kycRecords?.[0];
+  const kycDoc = kycRecord?.documents?.[0];
+  const riskAssessment = client.riskAssessments?.[0];
+  const riskFactor = client.riskFactorValues?.[0];
+  const document = client.documents?.[0];
+
+  return {
+    ...emptyFormDefaults,
+    organizationId: client.organizationId || '',
+    assignedAgentId: client.assignedAgentId || client.agentAssignments?.[0]?.agentId || '',
+    source: client.source || 'Website',
+    status: normalizeClientStatus(client.status),
+    riskScore: client.riskScore ?? 0,
+    firstName: client.individualDetails?.firstName || client.firstName || '',
+    middleName: client.individualDetails?.middleName || '',
+    lastName: client.individualDetails?.lastName || client.lastName || '',
+    dob: client.individualDetails?.dob ? String(client.individualDetails.dob).slice(0, 10) : '',
+    gender: client.individualDetails?.gender ? String(client.individualDetails.gender).toUpperCase() : '',
+    maritalStatus: client.individualDetails?.maritalStatus ? String(client.individualDetails.maritalStatus).toUpperCase() : '',
+    nationality: client.individualDetails?.nationality || 'Mauritian',
+    email: primaryContact?.email || client.email || '',
+    phone: primaryContact?.phone || client.phone || '',
+    whatsapp: primaryContact?.whatsapp || '',
+    alternatePhone: primaryContact?.alternatePhone || client.alternatePhone || '',
+    website: primaryContact?.website || '',
+    clientType: normalizeClientType(client.clientType),
+    kycStatus: normalizeKycStatus(kycRecord?.status ?? client.kycStatus),
+    riskLevel: normalizeRiskLevel(client.riskLevel ?? riskAssessment?.riskLevel ?? client.riskRating),
+    annualIncome: client.individualDetails?.annualIncome ?? 0,
+    employerName: client.individualDetails?.employerName || '',
+    nicNumber: client.individualDetails?.nicNumber || client.nicNo || '',
+    passportNumber: client.individualDetails?.passportNumber || client.passportNo || '',
+    licenseNumber: client.individualDetails?.licenseNumber || '',
+    licenseExpiry: client.individualDetails?.licenseExpiry ? String(client.individualDetails.licenseExpiry).slice(0, 10) : '',
+    occupation: client.individualDetails?.occupation || client.occupation || '',
+    corporateName: client.corporateDetails?.corporateName || client.companyName || '',
+    tradeName: client.corporateDetails?.tradeName || '',
+    brn: client.corporateDetails?.brn || client.businessRegistrationNo || '',
+    vatNumber: client.corporateDetails?.vatNumber || client.vatNo || '',
+    incorporationDate: client.corporateDetails?.incorporationDate ? String(client.corporateDetails.incorporationDate).slice(0, 10) : '',
+    legalStructure: client.corporateDetails?.legalStructure || '',
+    productsServices: client.corporateDetails?.productsServices || '',
+    industry: client.corporateDetails?.industry || client.industry || '',
+    addressType: normalizeAddressType(primaryAddress?.addressType),
+    addressLine1: primaryAddress?.line1 || client.addressLine1 || '',
+    addressLine2: primaryAddress?.line2 || client.addressLine2 || '',
+    addressLine3: primaryAddress?.line3 || '',
+    city: primaryAddress?.city || client.city || 'Port Louis',
+    country: primaryAddress?.country || client.country || 'Mauritius',
+    postalCode: primaryAddress?.postalCode || client.postalCode || '',
+    nextOfKinName: nextOfKin?.name || '',
+    nextOfKinRelationship: nextOfKin?.relationship || '',
+    nextOfKinAddress: nextOfKin?.address || '',
+    nextOfKinPhone: nextOfKin?.phone || '',
+    nextOfKinEmail: nextOfKin?.email || '',
+    kycRemarks: kycRecord?.remarks || '',
+    kycRiskFlag: normalizeRiskFlag(kycRecord?.riskFlag),
+    kycDocumentType: kycDoc?.documentType || 'passport',
+    kycDocumentUrl: kycDoc?.documentUrl || '',
+    documentType: document?.documentType || 'passport',
+    documentCategory: document?.category || 'KYC',
+    documentFileName: document?.fileName || '',
+    documentFileUrl: document?.fileUrl || '',
+    documentMimeType: document?.mimeType || '',
+    documentFileSize: document?.fileSize ?? 0,
+    documentIssueDate: document?.issueDate ? String(document.issueDate).slice(0, 10) : '',
+    documentExpiryDate: document?.expiryDate ? String(document.expiryDate).slice(0, 10) : '',
+    riskFactorId: riskFactor?.riskFactorId || '',
+    riskFactorValue: riskFactor?.value || '',
+    riskFactorScore: riskFactor?.score ?? 0,
+  };
 };
 
 const isIsoDate = (value?: string): boolean => {
@@ -251,7 +349,7 @@ const toCRMClient = (client: Client): CRMClient => {
   const lastName = client.individualDetails?.lastName?.trim() ?? client.lastName?.trim() ?? '';
   const primaryContact = client.contacts?.find((x) => x.isPrimary) ?? client.contacts?.[0];
   const primaryAddress = client.addresses?.[0];
-  const nextOfKin = client.relationships?.find((x) => x.type === 'NEXT_OF_KIN') ?? client.relationships?.[0];
+  const nextOfKin = client.relationships?.find((x) => normalizeRelationshipType(x.type) === 'NEXT_OF_KIN') ?? client.relationships?.[0];
   const status = normalizeClientStatus(client.status ?? (client.isActive ? 'ACTIVE' : 'INACTIVE'));
   const riskLevel = normalizeRiskRating(client.riskLevel ?? client.riskRating);
   const fallbackName = `${firstName} ${lastName}`.trim() || client.email || 'Unknown Client';
@@ -267,7 +365,7 @@ const toCRMClient = (client: Client): CRMClient => {
     riskRating: riskLevel,
     riskScore: client.riskScore ?? 0,
     isActive: status === 'ACTIVE',
-    companyName: client.corporateDetails?.companyName || client.companyName || 'Independent',
+    companyName: client.corporateDetails?.corporateName || client.companyName || 'Independent',
     occupation: client.individualDetails?.occupation || client.occupation || 'Not specified',
     city: primaryAddress?.city || client.city || 'Port Louis',
     country: primaryAddress?.country || client.country || 'Mauritius',
@@ -378,28 +476,31 @@ const emptyFormDefaults: ClientFormValues = {
   clientType: 'INDIVIDUAL',
   kycStatus: 'PENDING',
   riskLevel: 'LOW',
-  riskRating: 'UNSPECIFIED',
   annualIncome: 0,
   employerName: '',
   nicNumber: '',
   passportNumber: '',
   licenseNumber: '',
   licenseExpiry: '',
-  companyName: '',
-  businessRegistrationNo: '',
-  vatNo: '',
   occupation: '',
+  corporateName: '',
+  tradeName: '',
+  brn: '',
+  vatNumber: '',
+  incorporationDate: '',
+  legalStructure: '',
+  productsServices: '',
   industry: '',
-  sourceChannel: 'Portal',
   addressType: 'REGISTERED',
   addressLine1: '',
   addressLine2: '',
-  state: '',
+  addressLine3: '',
   city: 'Port Louis',
   country: 'Mauritius',
   postalCode: '',
   nextOfKinName: '',
   nextOfKinRelationship: '',
+  nextOfKinAddress: '',
   nextOfKinPhone: '',
   nextOfKinEmail: '',
   kycRemarks: '',
@@ -410,6 +511,10 @@ const emptyFormDefaults: ClientFormValues = {
   documentCategory: 'KYC',
   documentFileName: '',
   documentFileUrl: '',
+  documentMimeType: '',
+  documentFileSize: 0,
+  documentIssueDate: '',
+  documentExpiryDate: '',
   riskFactorId: '',
   riskFactorValue: '',
   riskFactorScore: 0,
@@ -542,68 +647,38 @@ const CRM: React.FC = () => {
     setDrawerOpen(true);
   };
 
-  const openClientDrawer = (client: CRMClient, mode: DrawerMode) => {
+  const openClientDrawer = async (client: CRMClient, mode: DrawerMode) => {
     setDrawerMode(mode);
     setActiveClient(client);
 
-    const [firstName = '', ...rest] = client.fullName.split(' ');
-    form.setFieldsValue({
-      organizationId: client.organizationId,
-      assignedAgentId: client.assignedAgentId,
-      source: client.source,
-      status: client.status,
-      riskScore: client.riskScore,
-      firstName,
-      middleName: '',
-      lastName: rest.join(' '),
-      dob: '',
-      gender: '',
-      maritalStatus: '',
-      nationality: 'Mauritian',
-      email: client.email,
-      phone: client.phone,
-      whatsapp: '',
-      website: '',
-      clientType: client.clientType,
-      kycStatus: client.kycStatus,
-      riskLevel: client.riskRating === 'UNSPECIFIED' ? 'LOW' : client.riskRating,
-      riskRating: client.riskRating,
-      annualIncome: 0,
-      employerName: '',
-      nicNumber: '',
-      passportNumber: '',
-      licenseNumber: '',
-      licenseExpiry: '',
-      companyName: client.companyName,
-      businessRegistrationNo: '',
-      vatNo: '',
-      occupation: client.occupation,
-      sourceChannel: client.sourceChannel,
-      addressType: 'REGISTERED',
-      city: client.city,
-      country: client.country,
-      addressLine2: '',
-      state: '',
-      alternatePhone: '',
-      industry: '',
-      addressLine1: '',
-      postalCode: '',
-      nextOfKinName: client.nextOfKinName,
-      nextOfKinRelationship: client.nextOfKinRelationship,
-      nextOfKinPhone: '',
-      nextOfKinEmail: '',
-      kycRemarks: '',
-      kycRiskFlag: 'NORMAL',
-      kycDocumentType: 'passport',
-      kycDocumentUrl: '',
-      documentType: 'passport',
-      documentCategory: 'KYC',
-      documentFileName: '',
-      documentFileUrl: '',
-      riskFactorId: '',
-      riskFactorValue: '',
-      riskFactorScore: 0,
-    });
+    try {
+      const fullClient = await fetchClientById(client.id);
+      form.setFieldsValue(toFormValuesFromClient(fullClient));
+    } catch {
+      const [firstName = '', ...rest] = client.fullName.split(' ');
+      form.setFieldsValue({
+        ...emptyFormDefaults,
+        organizationId: client.organizationId,
+        assignedAgentId: client.assignedAgentId,
+        source: client.source,
+        status: client.status,
+        riskScore: client.riskScore,
+        firstName,
+        lastName: rest.join(' '),
+        email: client.email,
+        phone: client.phone,
+        clientType: client.clientType,
+        kycStatus: client.kycStatus,
+        riskLevel: client.riskRating === 'UNSPECIFIED' ? 'LOW' : client.riskRating,
+        occupation: client.occupation,
+        corporateName: client.companyName,
+        city: client.city,
+        country: client.country,
+        nextOfKinName: client.nextOfKinName,
+        nextOfKinRelationship: client.nextOfKinRelationship,
+      });
+      message.warning('Loaded basic client profile. Full details could not be fetched.');
+    }
     setDrawerOpen(true);
   };
 
@@ -653,15 +728,20 @@ const CRM: React.FC = () => {
           licenseExpiry: optionalText(values.licenseExpiry),
         } : undefined,
         corporateDetails: values.clientType === 'CORPORATE' ? {
-          companyName: optionalText(values.companyName),
-          businessRegistrationNo: optionalText(values.businessRegistrationNo),
-          vatNo: optionalText(values.vatNo),
+          corporateName: optionalText(values.corporateName),
+          tradeName: optionalText(values.tradeName),
+          brn: optionalText(values.brn),
+          vatNumber: optionalText(values.vatNumber),
           industry: optionalText(values.industry),
+          ...(optionalText(values.incorporationDate) ? { incorporationDate: optionalText(values.incorporationDate) } : {}),
+          ...(optionalText(values.legalStructure) ? { legalStructure: optionalText(values.legalStructure) } : {}),
+          ...(optionalText(values.productsServices) ? { productsServices: optionalText(values.productsServices) } : {}),
         } : undefined,
         addresses: [{
           addressType: optionalText(values.addressType) || 'REGISTERED',
           line1: optionalText(values.addressLine1),
           line2: optionalText(values.addressLine2),
+          ...(optionalText(values.addressLine3) ? { line3: optionalText(values.addressLine3) } : {}),
           city: optionalText(values.city),
           postalCode: optionalText(values.postalCode),
           country: optionalText(values.country),
@@ -678,6 +758,7 @@ const CRM: React.FC = () => {
           type: 'NEXT_OF_KIN',
           name: optionalText(values.nextOfKinName),
           relationship: optionalText(values.nextOfKinRelationship),
+          address: optionalText(values.nextOfKinAddress),
           phone: optionalText(values.nextOfKinPhone),
           email: optionalText(values.nextOfKinEmail),
         }] : [],
@@ -713,6 +794,10 @@ const CRM: React.FC = () => {
           category: optionalText(values.documentCategory),
           fileName: optionalText(values.documentFileName),
           fileUrl: optionalText(values.documentFileUrl),
+          ...(optionalText(values.documentMimeType) ? { mimeType: optionalText(values.documentMimeType) } : {}),
+          ...(values.documentFileSize ? { fileSize: values.documentFileSize } : {}),
+          ...(optionalText(values.documentIssueDate) ? { issueDate: optionalText(values.documentIssueDate) } : {}),
+          ...(optionalText(values.documentExpiryDate) ? { expiryDate: optionalText(values.documentExpiryDate) } : {}),
           status: 'PENDING',
           isVerified: false,
           uploadedBy: values.assignedAgentId,
@@ -1178,16 +1263,6 @@ const CRM: React.FC = () => {
                 <Input placeholder="Mauritian" />
               </Form.Item>
             </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Source Channel" name="sourceChannel" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Portal', value: 'Portal' },
-                  { label: 'Broker', value: 'Broker' },
-                  { label: 'Branch', value: 'Branch' },
-                  { label: 'Campaign', value: 'Campaign' },
-                ]} />
-              </Form.Item>
-            </Col>
           </FormSection>
 
           <FormSection title="Contact Channels" subtitle="Primary and secondary communication endpoints">
@@ -1229,8 +1304,8 @@ const CRM: React.FC = () => {
 
           <FormSection title="Professional Snapshot" subtitle="Employment or company context for underwriting operations">
             <Col xs={24} md={12}>
-              <Form.Item label="Company" name="companyName">
-                <Input placeholder="Organization or legal entity" />
+              <Form.Item label="Corporate Name" name="corporateName">
+                <Input placeholder="Legal company name" />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
@@ -1246,16 +1321,6 @@ const CRM: React.FC = () => {
             <Col xs={24} md={12}>
               <Form.Item label="Risk Level" name="riskLevel" rules={[{ required: true }]}>
                 <Select options={[
-                  { label: 'Low', value: 'LOW' },
-                  { label: 'Medium', value: 'MEDIUM' },
-                  { label: 'High', value: 'HIGH' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Risk Rating" name="riskRating" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Unspecified', value: 'UNSPECIFIED' },
                   { label: 'Low', value: 'LOW' },
                   { label: 'Medium', value: 'MEDIUM' },
                   { label: 'High', value: 'HIGH' },
@@ -1293,13 +1358,33 @@ const CRM: React.FC = () => {
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item label="Business Registration No" name="businessRegistrationNo">
+              <Form.Item label="Business Registration No (BRN)" name="brn">
                 <Input placeholder="BRN..." />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item label="VAT No" name="vatNo">
+              <Form.Item label="VAT Number" name="vatNumber">
                 <Input placeholder="VAT..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Trade Name" name="tradeName">
+                <Input placeholder="Trading / brand name" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Incorporation Date" name="incorporationDate" rules={[isoDateRule('Incorporation Date')]}>
+                <Input type="date" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Legal Structure" name="legalStructure">
+                <Input placeholder="e.g. Sole Trader, Ltd, PLC" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={24}>
+              <Form.Item label="Products / Services" name="productsServices">
+                <Input placeholder="Describe main products or services" />
               </Form.Item>
             </Col>
           </FormSection>
@@ -1307,7 +1392,11 @@ const CRM: React.FC = () => {
           <FormSection title="Address" subtitle="Location details for policy documents and claims correspondence">
             <Col xs={24} md={8}>
               <Form.Item label="Address Type" name="addressType">
-                <Input placeholder="REGISTERED" />
+                <Select options={[
+                  { label: 'Registered', value: 'REGISTERED' },
+                  { label: 'Business', value: 'BUSINESS' },
+                  { label: 'Correspondence', value: 'CORRESPONDENCE' },
+                ]} />
               </Form.Item>
             </Col>
             <Col xs={24} md={24}>
@@ -1320,14 +1409,14 @@ const CRM: React.FC = () => {
                 <Input placeholder="Optional" />
               </Form.Item>
             </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="City" name="city">
-                <Input placeholder="City" />
+            <Col xs={24} md={24}>
+              <Form.Item label="Address Line 3" name="addressLine3">
+                <Input placeholder="Optional" />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <Form.Item label="State" name="state">
-                <Input placeholder="State" />
+              <Form.Item label="City" name="city">
+                <Input placeholder="City" />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
@@ -1363,6 +1452,11 @@ const CRM: React.FC = () => {
                 <Input placeholder="jane@example.com" />
               </Form.Item>
             </Col>
+            <Col xs={24} md={24}>
+              <Form.Item label="Address" name="nextOfKinAddress">
+                <Input placeholder="Residential address" />
+              </Form.Item>
+            </Col>
           </FormSection>
 
           <FormSection title="KYC & Documents" subtitle="Initial KYC record, linked evidence, and verification pipeline">
@@ -1375,9 +1469,7 @@ const CRM: React.FC = () => {
               <Form.Item label="KYC Risk Flag" name="kycRiskFlag">
                 <Select options={[
                   { label: 'Normal', value: 'NORMAL' },
-                  { label: 'Watchlist', value: 'WATCHLIST' },
-                  { label: 'PEP', value: 'PEP' },
-                  { label: 'Sanctioned', value: 'SANCTIONED' },
+                  { label: 'Suspicious', value: 'SUSPICIOUS' },
                 ]} />
               </Form.Item>
             </Col>
@@ -1431,7 +1523,13 @@ const CRM: React.FC = () => {
             </Col>
             <Col xs={24} md={6}>
               <Form.Item label="Category" name="documentCategory">
-                <Input placeholder="KYC" />
+                <Select options={[
+                  { label: 'KYC', value: 'KYC' },
+                  { label: 'Legal', value: 'LEGAL' },
+                  { label: 'Financial', value: 'FINANCIAL' },
+                  { label: 'Insurance', value: 'INSURANCE' },
+                  { label: 'Other', value: 'OTHER' },
+                ]} />
               </Form.Item>
             </Col>
             <Col xs={24} md={6}>
@@ -1442,6 +1540,26 @@ const CRM: React.FC = () => {
             <Col xs={24} md={6}>
               <Form.Item label="File URL" name="documentFileUrl">
                 <Input placeholder="https://storage/passport.pdf" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="MIME Type" name="documentMimeType">
+                <Input placeholder="application/pdf" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="File Size (bytes)" name="documentFileSize">
+                <Input type="number" placeholder="204800" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="Issue Date" name="documentIssueDate" rules={[isoDateRule('Issue Date')]}>
+                <Input type="date" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="Expiry Date" name="documentExpiryDate" rules={[isoDateRule('Expiry Date')]}>
+                <Input type="date" />
               </Form.Item>
             </Col>
           </FormSection>
