@@ -79,38 +79,52 @@ interface ClientFormValues {
   clientType: Client['clientType'];
   kycStatus: Client['kycStatus'];
   riskLevel: RiskRating;
-  riskRating: CRMClient['riskRating'];
   annualIncome?: number;
   employerName?: string;
   nicNumber?: string;
   passportNumber?: string;
   licenseNumber?: string;
   licenseExpiry?: string;
+  // individual identity
+  occupation?: string;
+  // corporate details
   companyName?: string;
+  tradeName?: string;
   businessRegistrationNo?: string;
   vatNo?: string;
-  occupation?: string;
+  incorporationDate?: string;
+  legalStructure?: string;
+  productsServices?: string;
   industry?: string;
-  sourceChannel: CRMClient['sourceChannel'];
+  // address
   addressType?: string;
   addressLine1?: string;
   addressLine2?: string;
-  state?: string;
+  addressLine3?: string;
   city?: string;
   country?: string;
   postalCode?: string;
+  // next of kin
   nextOfKinName?: string;
   nextOfKinRelationship?: string;
+  nextOfKinAddress?: string;
   nextOfKinPhone?: string;
   nextOfKinEmail?: string;
+  // kyc
   kycRemarks?: string;
   kycRiskFlag?: 'NORMAL' | 'WATCHLIST' | 'PEP' | 'SANCTIONED';
   kycDocumentType?: string;
   kycDocumentUrl?: string;
+  // documents
   documentType?: string;
   documentCategory?: string;
   documentFileName?: string;
   documentFileUrl?: string;
+  documentMimeType?: string;
+  documentFileSize?: number;
+  documentIssueDate?: string;
+  documentExpiryDate?: string;
+  // risk factors
   riskFactorId?: string;
   riskFactorValue?: string;
   riskFactorScore?: number;
@@ -378,28 +392,31 @@ const emptyFormDefaults: ClientFormValues = {
   clientType: 'INDIVIDUAL',
   kycStatus: 'PENDING',
   riskLevel: 'LOW',
-  riskRating: 'UNSPECIFIED',
   annualIncome: 0,
   employerName: '',
   nicNumber: '',
   passportNumber: '',
   licenseNumber: '',
   licenseExpiry: '',
+  occupation: '',
   companyName: '',
+  tradeName: '',
   businessRegistrationNo: '',
   vatNo: '',
-  occupation: '',
+  incorporationDate: '',
+  legalStructure: '',
+  productsServices: '',
   industry: '',
-  sourceChannel: 'Portal',
   addressType: 'REGISTERED',
   addressLine1: '',
   addressLine2: '',
-  state: '',
+  addressLine3: '',
   city: 'Port Louis',
   country: 'Mauritius',
   postalCode: '',
   nextOfKinName: '',
   nextOfKinRelationship: '',
+  nextOfKinAddress: '',
   nextOfKinPhone: '',
   nextOfKinEmail: '',
   kycRemarks: '',
@@ -410,6 +427,10 @@ const emptyFormDefaults: ClientFormValues = {
   documentCategory: 'KYC',
   documentFileName: '',
   documentFileUrl: '',
+  documentMimeType: '',
+  documentFileSize: 0,
+  documentIssueDate: '',
+  documentExpiryDate: '',
   riskFactorId: '',
   riskFactorValue: '',
   riskFactorScore: 0,
@@ -563,33 +584,36 @@ const CRM: React.FC = () => {
       email: client.email,
       phone: client.phone,
       whatsapp: '',
+      alternatePhone: '',
       website: '',
       clientType: client.clientType,
       kycStatus: client.kycStatus,
       riskLevel: client.riskRating === 'UNSPECIFIED' ? 'LOW' : client.riskRating,
-      riskRating: client.riskRating,
       annualIncome: 0,
       employerName: '',
       nicNumber: '',
       passportNumber: '',
       licenseNumber: '',
       licenseExpiry: '',
+      occupation: client.occupation,
       companyName: client.companyName,
+      tradeName: '',
       businessRegistrationNo: '',
       vatNo: '',
-      occupation: client.occupation,
-      sourceChannel: client.sourceChannel,
+      incorporationDate: '',
+      legalStructure: '',
+      productsServices: '',
+      industry: '',
       addressType: 'REGISTERED',
+      addressLine1: '',
+      addressLine2: '',
+      addressLine3: '',
       city: client.city,
       country: client.country,
-      addressLine2: '',
-      state: '',
-      alternatePhone: '',
-      industry: '',
-      addressLine1: '',
       postalCode: '',
       nextOfKinName: client.nextOfKinName,
       nextOfKinRelationship: client.nextOfKinRelationship,
+      nextOfKinAddress: '',
       nextOfKinPhone: '',
       nextOfKinEmail: '',
       kycRemarks: '',
@@ -600,6 +624,10 @@ const CRM: React.FC = () => {
       documentCategory: 'KYC',
       documentFileName: '',
       documentFileUrl: '',
+      documentMimeType: '',
+      documentFileSize: 0,
+      documentIssueDate: '',
+      documentExpiryDate: '',
       riskFactorId: '',
       riskFactorValue: '',
       riskFactorScore: 0,
@@ -657,11 +685,16 @@ const CRM: React.FC = () => {
           businessRegistrationNo: optionalText(values.businessRegistrationNo),
           vatNo: optionalText(values.vatNo),
           industry: optionalText(values.industry),
+          ...(optionalText(values.tradeName) ? { tradeName: optionalText(values.tradeName) } : {}),
+          ...(optionalText(values.incorporationDate) ? { incorporationDate: optionalText(values.incorporationDate) } : {}),
+          ...(optionalText(values.legalStructure) ? { legalStructure: optionalText(values.legalStructure) } : {}),
+          ...(optionalText(values.productsServices) ? { productsServices: optionalText(values.productsServices) } : {}),
         } : undefined,
         addresses: [{
           addressType: optionalText(values.addressType) || 'REGISTERED',
           line1: optionalText(values.addressLine1),
           line2: optionalText(values.addressLine2),
+          ...(optionalText(values.addressLine3) ? { line3: optionalText(values.addressLine3) } : {}),
           city: optionalText(values.city),
           postalCode: optionalText(values.postalCode),
           country: optionalText(values.country),
@@ -678,6 +711,7 @@ const CRM: React.FC = () => {
           type: 'NEXT_OF_KIN',
           name: optionalText(values.nextOfKinName),
           relationship: optionalText(values.nextOfKinRelationship),
+          address: optionalText(values.nextOfKinAddress),
           phone: optionalText(values.nextOfKinPhone),
           email: optionalText(values.nextOfKinEmail),
         }] : [],
@@ -713,6 +747,10 @@ const CRM: React.FC = () => {
           category: optionalText(values.documentCategory),
           fileName: optionalText(values.documentFileName),
           fileUrl: optionalText(values.documentFileUrl),
+          ...(optionalText(values.documentMimeType) ? { mimeType: optionalText(values.documentMimeType) } : {}),
+          ...(values.documentFileSize ? { fileSize: values.documentFileSize } : {}),
+          ...(optionalText(values.documentIssueDate) ? { issueDate: optionalText(values.documentIssueDate) } : {}),
+          ...(optionalText(values.documentExpiryDate) ? { expiryDate: optionalText(values.documentExpiryDate) } : {}),
           status: 'PENDING',
           isVerified: false,
           uploadedBy: values.assignedAgentId,
@@ -1178,16 +1216,6 @@ const CRM: React.FC = () => {
                 <Input placeholder="Mauritian" />
               </Form.Item>
             </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Source Channel" name="sourceChannel" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Portal', value: 'Portal' },
-                  { label: 'Broker', value: 'Broker' },
-                  { label: 'Branch', value: 'Branch' },
-                  { label: 'Campaign', value: 'Campaign' },
-                ]} />
-              </Form.Item>
-            </Col>
           </FormSection>
 
           <FormSection title="Contact Channels" subtitle="Primary and secondary communication endpoints">
@@ -1253,16 +1281,6 @@ const CRM: React.FC = () => {
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item label="Risk Rating" name="riskRating" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Unspecified', value: 'UNSPECIFIED' },
-                  { label: 'Low', value: 'LOW' },
-                  { label: 'Medium', value: 'MEDIUM' },
-                  { label: 'High', value: 'HIGH' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
               <Form.Item label="Employer Name" name="employerName">
                 <Input placeholder="Employer or Group" />
               </Form.Item>
@@ -1302,6 +1320,26 @@ const CRM: React.FC = () => {
                 <Input placeholder="VAT..." />
               </Form.Item>
             </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Trade Name" name="tradeName">
+                <Input placeholder="Trading / brand name" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Incorporation Date" name="incorporationDate" rules={[isoDateRule('Incorporation Date')]}>
+                <Input type="date" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item label="Legal Structure" name="legalStructure">
+                <Input placeholder="e.g. Sole Trader, Ltd, PLC" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={24}>
+              <Form.Item label="Products / Services" name="productsServices">
+                <Input placeholder="Describe main products or services" />
+              </Form.Item>
+            </Col>
           </FormSection>
 
           <FormSection title="Address" subtitle="Location details for policy documents and claims correspondence">
@@ -1320,14 +1358,14 @@ const CRM: React.FC = () => {
                 <Input placeholder="Optional" />
               </Form.Item>
             </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="City" name="city">
-                <Input placeholder="City" />
+            <Col xs={24} md={24}>
+              <Form.Item label="Address Line 3" name="addressLine3">
+                <Input placeholder="Optional" />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <Form.Item label="State" name="state">
-                <Input placeholder="State" />
+              <Form.Item label="City" name="city">
+                <Input placeholder="City" />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
@@ -1361,6 +1399,11 @@ const CRM: React.FC = () => {
             <Col xs={24} md={12}>
               <Form.Item label="Email" name="nextOfKinEmail">
                 <Input placeholder="jane@example.com" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={24}>
+              <Form.Item label="Address" name="nextOfKinAddress">
+                <Input placeholder="Residential address" />
               </Form.Item>
             </Col>
           </FormSection>
@@ -1442,6 +1485,26 @@ const CRM: React.FC = () => {
             <Col xs={24} md={6}>
               <Form.Item label="File URL" name="documentFileUrl">
                 <Input placeholder="https://storage/passport.pdf" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="MIME Type" name="documentMimeType">
+                <Input placeholder="application/pdf" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="File Size (bytes)" name="documentFileSize">
+                <Input type="number" placeholder="204800" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="Issue Date" name="documentIssueDate" rules={[isoDateRule('Issue Date')]}>
+                <Input type="date" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={6}>
+              <Form.Item label="Expiry Date" name="documentExpiryDate" rules={[isoDateRule('Expiry Date')]}>
+                <Input type="date" />
               </Form.Item>
             </Col>
           </FormSection>
