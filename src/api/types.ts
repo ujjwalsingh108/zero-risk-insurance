@@ -344,3 +344,42 @@ export interface CreateClientPayload {
 }
 
 export type UpdateClientPayload = Partial<CreateClientPayload>;
+
+export interface WorkflowPayload {
+  status?: ClientStatus;
+  source?: string;
+  organizationId?: string;
+  assignedAgentId?: string;
+  riskScore?: number;
+  riskLevel?: RiskRating;
+  riskFactorValues?: ClientRiskFactorValue[];
+  riskAssessments?: ClientRiskAssessment[];
+  agentAssignments?: ClientAgentAssignment[];
+}
+
+export interface KycActionDocument {
+  documentType?: string;
+  category?: string;
+  fileName?: string;
+  fileUrl: string;
+  mimeType?: string;
+  fileSize?: number;
+  issueDate?: string;
+  expiryDate?: string;
+  uploadedBy?: string;
+  status?: DocumentReviewStatus;
+  isVerified?: boolean;
+}
+
+export interface KycActionPayload {
+  status: KycStatus;
+  riskFlag?: RiskFlag;
+  remarks?: string;
+  documents?: KycActionDocument[];
+}
+
+export interface KycActionResponse {
+  kycRecord: ClientKycRecord;
+  documentsCreated: number;
+  client: Client;
+}

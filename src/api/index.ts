@@ -16,6 +16,8 @@ import type {
   CreateDocumentVerificationPayload,
   CreateRiskFactorPayload,
   DocumentType,
+  KycActionPayload,
+  KycActionResponse,
   KycStatus,
   Policy,
   PolicyStatus,
@@ -30,6 +32,7 @@ import type {
   UpdateRiskFactorPayload,
   User,
   VerifyOtpPayload,
+  WorkflowPayload,
 } from './types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
@@ -432,4 +435,24 @@ export function toNumber(value: number | string): number {
   if (typeof value === 'number') return value;
   const parsed = Number(value);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export async function updateClientWorkflow(clientId: string, payload: WorkflowPayload): Promise<Client> {
+  return request<Client>(
+    `/clients/${clientId}/workflow`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function createKycAction(clientId: string, payload: KycActionPayload): Promise<KycActionResponse> {
+  return request<KycActionResponse>(
+    `/clients/${clientId}/kyc-actions`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
 }
