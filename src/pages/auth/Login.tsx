@@ -5,7 +5,7 @@ import {
   LockOutlined, MailOutlined, EyeOutlined, EyeInvisibleOutlined,
   SafetyCertificateOutlined, FileTextOutlined, TeamOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
-import { login, setAuthSession } from '../../api';
+import { useAuth } from '../../auth/AuthContext';
 
 interface LoginValues {
   email: string;
@@ -15,6 +15,7 @@ interface LoginValues {
 const Login: React.FC = () => {
   const navigate  = useNavigate();
   const [loading, setLoading] = useState(false);
+  const { signIn } = useAuth();
 
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
@@ -29,8 +30,7 @@ const Login: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await login(values.email, values.password);
-      setAuthSession(response);
+      await signIn(values.email, values.password);
       message.success('Signed in successfully');
       navigate('/dashboard');
     } catch (error) {
@@ -46,8 +46,7 @@ const Login: React.FC = () => {
 
     try {
       // Default admin credentials
-      const response = await login('admin@zerorisk.mu', 'Admin@123');
-      setAuthSession(response);
+      await signIn('admin@zerorisk.mu', 'Admin@123');
       message.success('Signed in with demo account');
       navigate('/dashboard');
     } catch (error) {

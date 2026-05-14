@@ -1,4 +1,20 @@
 export type UserRole = 'ADMIN' | 'AGENT' | 'CUSTOMER';
+export type Role = UserRole;
+
+export type Resource =
+  | 'USERS'
+  | 'CLIENTS'
+  | 'CLIENT_KYC'
+  | 'CLIENT_DOCUMENTS'
+  | 'CLIENT_WORKFLOW'
+  | 'CLIENT_RISK'
+  | 'POLICIES'
+  | 'RISK_FACTORS'
+  | 'DOCUMENT_TYPES'
+  | 'COUNTRY_CODES'
+  | 'PERMISSIONS';
+
+export type Action = 'CREATE' | 'READ' | 'UPDATE' | 'DELETE' | 'MANAGE';
 
 export type PolicyStatus = 'ACTIVE' | 'EXPIRED' | 'CANCELLED' | 'PENDING';
 export type PolicyType = 'AUTO' | 'HOME' | 'LIFE' | 'HEALTH' | 'COMMERCIAL';
@@ -26,6 +42,57 @@ export interface AuthResponse {
   refreshToken: string;
   tokenType: 'Bearer';
   user: User;
+}
+
+export interface Permission {
+  id: string;
+  resource: Resource;
+  action: Action;
+  description: string;
+}
+
+export interface PermissionGrantedBy {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+export interface RolePermission {
+  id: string;
+  role: Role;
+  permissionId: string;
+  grantedById: string | null;
+  grantedAt: string;
+  permission: Permission;
+  grantedBy?: PermissionGrantedBy | null;
+}
+
+export interface UserPermissionOverride {
+  id: string;
+  userId: string;
+  permissionId: string;
+  granted: boolean;
+  grantedById: string | null;
+  grantedAt: string;
+  expiresAt: string | null;
+  permission: {
+    id: string;
+    resource: Resource;
+    action: Action;
+  };
+}
+
+export interface EffectivePermissionItem {
+  resource: Resource;
+  action: Action;
+  granted: boolean;
+  source: 'role' | 'user-override';
+}
+
+export interface EffectivePermissionsResponse {
+  user: Pick<User, 'id' | 'email' | 'firstName' | 'lastName' | 'role'>;
+  effectivePermissions: EffectivePermissionItem[];
 }
 
 export interface CountryCode {

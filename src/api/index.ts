@@ -1,5 +1,4 @@
 import type {
-  AuthResponse,
   Client,
   ClientDocument,
   ClientDocumentAlert,
@@ -34,119 +33,15 @@ import type {
   VerifyOtpPayload,
   WorkflowPayload,
 } from './types';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
-
-const ACCESS_TOKEN_KEY = 'zr_access_token';
-const REFRESH_TOKEN_KEY = 'zr_refresh_token';
-const USER_KEY = 'zr_user';
-
-export class ApiError extends Error {
-  status: number;
-  payload?: unknown;
-
-  constructor(message: string, status: number, payload?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.payload = payload;
-  }
-}
-
-function getErrorMessage(payload: unknown, fallback: string): string {
-  if (!payload || typeof payload !== 'object') return fallback;
-  const message = (payload as { message?: unknown }).message;
-  if (typeof message === 'string') return message;
-  if (Array.isArray(message)) {
-    const joined = message.filter((x): x is string => typeof x === 'string').join(', ');
-    if (joined) return joined;
-  }
-  return fallback;
-}
+import { apiRequest, makeQuery } from './client';
+export { ApiError } from './client';
+export { clearAuthSession, getAccessToken, login, register, setAuthSession } from './auth';
 
 async function request<T>(path: string, init?: RequestInit, authRequired = true): Promise<T> {
-  const headers = new Headers(init?.headers ?? {});
-  headers.set('Content-Type', 'application/json');
-
-  if (authRequired) {
-    const token = getAccessToken();
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-  }
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  return apiRequest<T>(path, {
     ...init,
-    headers,
+    authRequired,
   });
-
-  const isJson = response.headers.get('content-type')?.includes('application/json');
-  const payload: unknown = isJson ? await response.json() : undefined;
-
-  if (!response.ok) {
-    throw new ApiError(
-      getErrorMessage(payload, `Request failed with status ${response.status}`),
-      response.status,
-      payload,
-    );
-  }
-
-  return payload as T;
-}
-
-function makeQuery(params: Record<string, string | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value) search.set(key, value);
-  }
-  const query = search.toString();
-  return query ? `?${query}` : '';
-}
-
-export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
-}
-
-export function setAuthSession(data: AuthResponse): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken);
-  localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
-  localStorage.setItem(USER_KEY, JSON.stringify(data.user));
-}
-
-export function clearAuthSession(): void {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-}
-
-interface RegisterPayload {
-  email: string;
-  password: string;
-  firstName: string;
-  lastName: string;
-  phone?: string;
-}
-
-export async function login(email: string, password: string): Promise<AuthResponse> {
-  return request<AuthResponse>(
-    '/auth/login',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    },
-    false,
-  );
-}
-
-export async function register(payload: RegisterPayload): Promise<AuthResponse> {
-  return request<AuthResponse>(
-    '/auth/register',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-    false,
-  );
 }
 
 export async function fetchCountryCodes(): Promise<CountryCode[]> {

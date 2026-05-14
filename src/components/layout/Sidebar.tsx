@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { Avatar, Tooltip, Dropdown } from 'antd';
 import type { MenuProps } from 'antd';
-import { clearAuthSession } from '../../api';
+import { useAuth } from '../../auth/AuthContext';
 
 interface NavChild {
   key: string;
@@ -35,6 +35,7 @@ const navConfig: NavSection[] = [
     section: 'Overview',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: <DashboardOutlined />, path: '/dashboard' },
+      { key: 'users', label: 'Users', icon: <UserOutlined />, path: '/users' },
       { key: 'crm', label: 'CRM', icon: <TeamOutlined />, path: '/crm' },
     ],
   },
@@ -106,6 +107,7 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = false, isMobile = false }) => {
   const navigate  = useNavigate();
   const location  = useLocation();
+  const { signOut, user, can } = useAuth();
   const [openMenus, setOpenMenus] = useState<Set<string>>(new Set(['policies', 'claims']));
 
   const isActive = (path?: string) => path ? location.pathname === path : false;
@@ -129,8 +131,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
 
   const handleUserMenuAction: MenuProps['onClick'] = ({ key }) => {
     if (key === 'logout') {
-      clearAuthSession();
-      navigate('/login');
+      void signOut().then(() => navigate('/login'));
       return;
     }
 
@@ -163,7 +164,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
             {!collapsed && (
               <div className="sidebar-section-label">{section.section}</div>
             )}
-            {section.items.map(item => (
+            {section.items.map(item => {
+              if (item.key === 'rbac' && !can('PERMISSIONS', 'READ')) return null;
+              if (item.key === 'crm' && !can('CLIENTS', 'READ')) return null;
+              if (item.key === 'users' && !can('USERS', 'READ')) return null;
+              return (
               <div key={item.key}>
                 {item.children ? (
                   <>
@@ -224,7 +229,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
                   </Tooltip>
                 )}
               </div>
-            ))}
+            );
+            })}
           </div>
         ))}
       </nav>
@@ -242,8 +248,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
           </Dropdown>
           {!collapsed && (
             <div className="sidebar-user-info">
-              <div className="sidebar-user-name">Admin User</div>
-              <div className="sidebar-user-role">Administrator</div>
+              <div className="sidebar-user-name">{user ? `${user.firstName} ${user.lastName}`.trim() : 'User'}</div>
+              <div className="sidebar-user-role">{user?.role ?? 'Unknown role'}</div>
             </div>
           )}
           {!collapsed && (
