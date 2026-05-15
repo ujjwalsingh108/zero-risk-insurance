@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
   Card,
   Col,
   Drawer,
+  Dropdown,
   Form,
   Grid,
   Input,
@@ -14,24 +15,31 @@ import {
   Space,
   Spin,
   Statistic,
+  Steps,
   Table,
   Tag,
   message,
   notification,
 } from 'antd';
+import type { MenuProps } from 'antd';
 import type { Rule } from 'antd/es/form';
 import type { ColumnsType } from 'antd/es/table';
 import {
   EditOutlined,
   EyeOutlined,
+  MinusCircleOutlined,
+  MoreOutlined,
+  PlusOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
+  SettingOutlined,
   StopOutlined,
   UserAddOutlined,
   UserSwitchOutlined,
 } from '@ant-design/icons';
-import { ApiError, createClient, fetchClientById, fetchClients, fetchDocumentTypes, fetchRiskFactors, updateClient } from '../../api';
-import type { Client, ClientStatus, CreateClientPayload, DocumentType, RiskFactor, RiskRating } from '../../api/types';
+import { ApiError, createClient, createKycAction, fetchClientById, fetchClientKycRecords, fetchClients, updateClient, updateClientWorkflow } from '../../api';
+import type { Client, ClientKycRecord, ClientStatus, CreateClientPayload, KycActionPayload, RiskRating, WorkflowPayload } from '../../api/types';
 
 interface CRMClient {
   id: string;
@@ -131,6 +139,59 @@ interface ClientFormValues {
 }
 
 type DrawerMode = 'create' | 'edit' | 'view';
+type PanelMode = 'view' | 'edit';
+
+interface WorkflowRiskFactorRow {
+  riskFactorId: string;
+  value: string;
+  score: number;
+}
+
+interface WorkflowRiskAssessmentRow {
+  score: number;
+  riskLevel: RiskRating;
+  assessedAt: string;
+  assessedBy: string;
+}
+
+interface WorkflowAgentAssignmentRow {
+  agentId: string;
+  assignedAt: string;
+  isActive: boolean;
+}
+
+interface WorkflowFormValues {
+  status: ClientStatus;
+  source: string;
+  organizationId: string;
+  assignedAgentId: string;
+  riskScore: number;
+  riskLevel: RiskRating;
+  riskFactorValues: WorkflowRiskFactorRow[];
+  riskAssessments: WorkflowRiskAssessmentRow[];
+  agentAssignments: WorkflowAgentAssignmentRow[];
+}
+
+interface KycDocumentRow {
+  documentType: string;
+  fileUrl: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  issueDate: string;
+  expiryDate: string;
+  uploadedBy: string;
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  isVerified: boolean;
+}
+
+interface KycFormValues {
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  riskFlag: 'NORMAL' | 'SUSPICIOUS';
+  remarks: string;
+  documents: KycDocumentRow[];
+}
+
 const { useBreakpoint } = Grid;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -530,9 +591,149 @@ const FormSection: React.FC<{ title: string; subtitle: string; children: React.R
   </section>
 );
 
+const ViewField: React.FC<{ label: string; value?: string | number | null; full?: boolean }> = ({ label, value, full }) => (
+  <div className={`crm-vf${full ? ' crm-vf-full' : ''}`}>
+    <span className="crm-vf-label">{label}</span>
+    <span className={`crm-vf-value${!value && value !== 0 ? ' crm-vf-empty' : ''}`}>
+      {value || value === 0 ? value : '—'}
+    </span>
+  </div>
+);
+
+const ProfileSection: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
+  <div className="crm-profile-section">
+    <div className="crm-profile-section-head">
+      <h4>{title}</h4>
+      <p>{subtitle}</p>
+    </div>
+    <div className="crm-profile-grid">{children}</div>
+  </div>
+);
+
+const ClientProfileView: React.FC<{ values: ClientFormValues; activeClient: CRMClient | null }> = ({ values, activeClient }) => {
+  const isCorporate = values.clientType === 'CORPORATE';
+  const name = isCorporate
+    ? values.corporateName || activeClient?.companyName || 'Unknown Company'
+    : `${values.firstName || ''} ${values.lastName || ''}`.trim() || activeClient?.fullName || 'Unknown Client';
+  const initial = name.charAt(0).toUpperCase();
+  const metaLine = isCorporate
+    ? values.industry || activeClient?.occupation || 'Corporate Client'
+    : values.occupation || 'Individual Client';
+
+  return (
+    <div className="crm-profile-view">
+      {/* Hero banner */}
+      <div className="crm-profile-hero">
+        <div className="crm-profile-hero-avatar">{initial}</div>
+        <div className="crm-profile-hero-body">
+          <div className="crm-profile-hero-name">{name}</div>
+          <div className="crm-profile-hero-meta">{metaLine}</div>
+          <div className="crm-profile-hero-badges">
+            <Tag color={isCorporate ? 'geekblue' : 'cyan'}>{isCorporate ? 'Corporate' : 'Individual'}</Tag>
+            {activeClient && (
+              <Tag color={activeClient.status === 'ACTIVE' ? 'success' : activeClient.status === 'INACTIVE' ? 'default' : 'error'}>
+                {activeClient.status}
+              </Tag>
+            )}
+            {activeClient && (
+              <Tag color={activeClient.kycStatus === 'VERIFIED' ? 'success' : activeClient.kycStatus === 'PENDING' ? 'warning' : 'error'}>
+                KYC: {activeClient.kycStatus}
+              </Tag>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Corporate: Company Details */}
+      {isCorporate && (
+        <ProfileSection title="Company Details" subtitle="Business registration and corporate information">
+          <ViewField label="Corporate Name" value={values.corporateName} />
+          <ViewField label="Trade Name" value={values.tradeName} />
+          <ViewField label="BRN" value={values.brn} />
+          <ViewField label="VAT Number" value={values.vatNumber} />
+          <ViewField label="Industry" value={values.industry} />
+          <ViewField label="Incorporation Date" value={values.incorporationDate ? prettyDate(values.incorporationDate) : undefined} />
+          <ViewField label="Legal Structure" value={values.legalStructure} />
+          <ViewField label="Products / Services" value={values.productsServices} full />
+        </ProfileSection>
+      )}
+
+      {/* Individual: Personal Details */}
+      {!isCorporate && (
+        <ProfileSection title="Personal Details" subtitle="Basic personal and profile information">
+          <ViewField label="First Name" value={values.firstName} />
+          <ViewField label="Middle Name" value={values.middleName} />
+          <ViewField label="Last Name" value={values.lastName} />
+          <ViewField label="Date of Birth" value={values.dob ? prettyDate(values.dob) : undefined} />
+          <ViewField label="Gender" value={values.gender} />
+          <ViewField label="Marital Status" value={values.maritalStatus} />
+          <ViewField label="Nationality" value={values.nationality} />
+        </ProfileSection>
+      )}
+
+      {/* Individual: Professional Info */}
+      {!isCorporate && (
+        <ProfileSection title="Professional Info" subtitle="Employment, income, and identification details">
+          <ViewField label="Occupation" value={values.occupation} />
+          <ViewField label="Employer Name" value={values.employerName} />
+          <ViewField
+            label="Annual Income"
+            value={values.annualIncome ? `MUR ${Number(values.annualIncome).toLocaleString()}` : undefined}
+          />
+          <ViewField label="NIC Number" value={values.nicNumber} />
+          <ViewField label="Passport Number" value={values.passportNumber} />
+          <ViewField label="License Number" value={values.licenseNumber} />
+          <ViewField label="License Expiry" value={values.licenseExpiry ? prettyDate(values.licenseExpiry) : undefined} />
+        </ProfileSection>
+      )}
+
+      {/* Contact Information */}
+      <ProfileSection title="Contact Information" subtitle="Email, phone, and other contact channels">
+        <ViewField label="Email Address" value={values.email} />
+        <ViewField label="Mobile Number" value={values.phone} />
+        <ViewField label="WhatsApp" value={values.whatsapp} />
+        <ViewField label="Alternate Phone" value={values.alternatePhone} />
+        <ViewField label="Website" value={values.website} />
+      </ProfileSection>
+
+      {/* Address */}
+      <ProfileSection title="Address" subtitle="Residential or registered business address">
+        <ViewField label="Address Type" value={values.addressType} />
+        <ViewField label="City" value={values.city} />
+        <ViewField label="Address Line 1" value={values.addressLine1} full />
+        <ViewField label="Address Line 2" value={values.addressLine2} full />
+        <ViewField label="Country" value={values.country} />
+        <ViewField label="Postal Code" value={values.postalCode} />
+      </ProfileSection>
+
+      {/* Next of Kin — Individual only */}
+      {!isCorporate && (
+        <ProfileSection title="Next of Kin" subtitle="Emergency contact and relationship details">
+          <ViewField label="Name" value={values.nextOfKinName} />
+          <ViewField label="Relationship" value={values.nextOfKinRelationship} />
+          <ViewField label="Phone" value={values.nextOfKinPhone} />
+          <ViewField label="Email" value={values.nextOfKinEmail} />
+          <ViewField label="Address" value={values.nextOfKinAddress} full />
+        </ProfileSection>
+      )}
+    </div>
+  );
+};
+
+const INDIVIDUAL_STEP_REQUIRED: string[][] = [
+  ['firstName', 'lastName'],
+  [],
+  ['email', 'phone'],
+  [],
+];
+
+const CORPORATE_STEP_REQUIRED: string[][] = [
+  [],
+  ['email', 'phone'],
+];
+
 const CRM: React.FC = () => {
   const screens = useBreakpoint();
-  const isCompact = !screens.lg;
   const isMobile = !screens.md;
   const isNarrow = !screens.xl;
   const [clients, setClients] = useState<CRMClient[]>([]);
@@ -552,9 +753,28 @@ const CRM: React.FC = () => {
   const [drawerMode, setDrawerMode] = useState<DrawerMode>('create');
   const [activeClient, setActiveClient] = useState<CRMClient | null>(null);
   const [saving, setSaving] = useState(false);
-  const [riskFactors, setRiskFactors] = useState<RiskFactor[]>([]);
-  const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [form] = Form.useForm<ClientFormValues>();
+  const [currentStep, setCurrentStep] = useState(0);
+  const [clientViewValues, setClientViewValues] = useState<ClientFormValues | null>(null);
+  const clientTypeWatch = Form.useWatch('clientType', form) ?? 'INDIVIDUAL';
+
+  // Workflow Controls drawer state
+  const [workflowDrawerOpen, setWorkflowDrawerOpen] = useState(false);
+  const [workflowPanelMode, setWorkflowPanelMode] = useState<PanelMode>('edit');
+  const [workflowClient, setWorkflowClient] = useState<CRMClient | null>(null);
+  const [workflowViewData, setWorkflowViewData] = useState<WorkflowFormValues | null>(null);
+  const [savingWorkflow, setSavingWorkflow] = useState(false);
+  const [workflowForm] = Form.useForm<WorkflowFormValues>();
+
+  // KYC Review drawer state
+  const [kycDrawerOpen, setKycDrawerOpen] = useState(false);
+  const [kycPanelMode, setKycPanelMode] = useState<PanelMode>('edit');
+  const [kycClient, setKycClient] = useState<CRMClient | null>(null);
+  const [kycLastRecord, setKycLastRecord] = useState<ClientKycRecord | null>(null);
+  const [kycLastValues, setKycLastValues] = useState<KycFormValues | null>(null);
+  const [savingKyc, setSavingKyc] = useState(false);
+  const [loadingKyc, setLoadingKyc] = useState(false);
+  const [kycForm] = Form.useForm<KycFormValues>();
 
   const loadClients = useCallback(async () => {
     setLoading(true);
@@ -582,23 +802,6 @@ const CRM: React.FC = () => {
   useEffect(() => {
     void loadClients();
   }, [loadClients]);
-
-  useEffect(() => {
-    const loadLookups = async () => {
-      try {
-        const [riskFactorData, documentTypeData] = await Promise.all([
-          fetchRiskFactors(),
-          fetchDocumentTypes('KYC'),
-        ]);
-        setRiskFactors(riskFactorData);
-        setDocumentTypes(documentTypeData);
-      } catch {
-        // Keep manual fallback inputs/select values if lookups fail.
-      }
-    };
-
-    void loadLookups();
-  }, []);
 
   const filteredClients = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -644,6 +847,7 @@ const CRM: React.FC = () => {
     setDrawerMode('create');
     setActiveClient(null);
     form.setFieldsValue(emptyFormDefaults);
+    setCurrentStep(0);
     setDrawerOpen(true);
   };
 
@@ -653,10 +857,12 @@ const CRM: React.FC = () => {
 
     try {
       const fullClient = await fetchClientById(client.id);
-      form.setFieldsValue(toFormValuesFromClient(fullClient));
+      const formVals = toFormValuesFromClient(fullClient);
+      form.setFieldsValue(formVals);
+      setClientViewValues(formVals);
     } catch {
       const [firstName = '', ...rest] = client.fullName.split(' ');
-      form.setFieldsValue({
+      const fallbackVals: ClientFormValues = {
         ...emptyFormDefaults,
         organizationId: client.organizationId,
         assignedAgentId: client.assignedAgentId,
@@ -676,9 +882,12 @@ const CRM: React.FC = () => {
         country: client.country,
         nextOfKinName: client.nextOfKinName,
         nextOfKinRelationship: client.nextOfKinRelationship,
-      });
+      };
+      form.setFieldsValue(fallbackVals);
+      setClientViewValues(fallbackVals);
       message.warning('Loaded basic client profile. Full details could not be fetched.');
     }
+    setCurrentStep(0);
     setDrawerOpen(true);
   };
 
@@ -694,6 +903,156 @@ const CRM: React.FC = () => {
       message.success(`${client.fullName} marked as ${nextStatus.toLowerCase()}`);
     } catch (err) {
       message.error(err instanceof Error ? err.message : 'Unable to update client status');
+    }
+  };
+
+  const openWorkflowDrawer = (client: CRMClient) => {
+    setWorkflowClient(client);
+    setWorkflowPanelMode('edit');
+    setWorkflowViewData(null);
+    const vals: WorkflowFormValues = {
+      status: client.status,
+      source: (client.source as string) || '',
+      organizationId: client.organizationId || '',
+      assignedAgentId: client.assignedAgentId || '',
+      riskScore: client.riskScore ?? 0,
+      riskLevel: client.riskRating === 'UNSPECIFIED' ? 'LOW' : (client.riskRating as RiskRating),
+      riskFactorValues: [],
+      riskAssessments: [],
+      agentAssignments: client.assignedAgentId
+        ? [{ agentId: client.assignedAgentId, assignedAt: new Date().toISOString(), isActive: true }]
+        : [],
+    };
+    workflowForm.setFieldsValue(vals);
+    setWorkflowDrawerOpen(true);
+  };
+
+  const handleWorkflowSave = async (values: WorkflowFormValues) => {
+    if (!workflowClient) return;
+    try {
+      setSavingWorkflow(true);
+      const nowIso = new Date().toISOString();
+      const payload: WorkflowPayload = {
+        status: values.status,
+        source: values.source?.trim() || undefined,
+        organizationId: values.organizationId?.trim() || undefined,
+        assignedAgentId: values.assignedAgentId?.trim() || undefined,
+        riskScore: values.riskScore ?? 0,
+        riskLevel: values.riskLevel,
+        riskFactorValues: (values.riskFactorValues ?? []).filter((r) => r?.riskFactorId?.trim()),
+        riskAssessments: (values.riskAssessments ?? []).filter((a) => a?.score !== undefined)
+          .map((a) => ({ ...a, assessedAt: a.assessedAt || nowIso })),
+        agentAssignments: (values.agentAssignments ?? []).filter((a) => a?.agentId?.trim())
+          .map((a) => ({ ...a, assignedAt: a.assignedAt || nowIso })),
+      };
+      await updateClientWorkflow(workflowClient.id, payload);
+      await loadClients();
+      setWorkflowViewData(values);
+      setWorkflowPanelMode('view');
+      notification.success({
+        placement: 'topRight',
+        message: 'Workflow Updated',
+        description: `Workflow controls saved for ${workflowClient.fullName}.`,
+      });
+    } catch (err) {
+      notification.error({
+        placement: 'topRight',
+        message: 'Save Failed',
+        description: err instanceof Error ? err.message : 'Unable to update workflow controls.',
+      });
+    } finally {
+      setSavingWorkflow(false);
+    }
+  };
+
+  const openKycDrawer = async (client: CRMClient) => {
+    setKycClient(client);
+    setKycLastRecord(null);
+    setKycLastValues(null);
+    kycForm.resetFields();
+    setKycDrawerOpen(true);
+    setLoadingKyc(true);
+    try {
+      const records = await fetchClientKycRecords(client.id);
+      if (records && records.length > 0) {
+        // Sort by most recent (backend may not guarantee order)
+        const latest = records[0];
+        const mappedValues: KycFormValues = {
+          status: (latest.status as KycFormValues['status']) ?? 'PENDING',
+          riskFlag: (latest.riskFlag as KycFormValues['riskFlag']) ?? 'NORMAL',
+          remarks: latest.remarks ?? '',
+          documents: (latest.documents ?? []).map((d) => ({
+            documentType: d.documentType ?? '',
+            fileUrl: (d as any).fileUrl ?? (d as any).documentUrl ?? '',
+            fileName: (d as any).fileName ?? '',
+            mimeType: (d as any).mimeType ?? '',
+            fileSize: (d as any).fileSize ?? '',
+            issueDate: (d as any).issueDate ?? '',
+            expiryDate: (d as any).expiryDate ?? '',
+            uploadedBy: (d as any).uploadedBy ?? '',
+            status: (d.status as KycDocumentRow['status']) ?? 'PENDING',
+            isVerified: (d as any).isVerified ?? false,
+          })),
+        };
+        setKycLastRecord(latest);
+        setKycLastValues(mappedValues);
+        setKycPanelMode('view');
+      } else {
+        setKycPanelMode('edit');
+        kycForm.setFieldsValue({ status: client.kycStatus as KycFormValues['status'], riskFlag: 'NORMAL', remarks: '', documents: [] });
+      }
+    } catch {
+      // If fetch fails, fall back to edit mode
+      setKycPanelMode('edit');
+      kycForm.setFieldsValue({ status: client.kycStatus as KycFormValues['status'], riskFlag: 'NORMAL', remarks: '', documents: [] });
+    } finally {
+      setLoadingKyc(false);
+    }
+  };
+
+  const handleKycSave = async (values: KycFormValues) => {
+    if (!kycClient) return;
+    try {
+      setSavingKyc(true);
+      const validDocs = (values.documents ?? []).filter((d) => d?.fileUrl?.trim());
+      const payload: KycActionPayload = {
+        status: values.status,
+        riskFlag: values.riskFlag ?? 'NORMAL',
+        remarks: values.remarks?.trim() || undefined,
+        documents: validDocs.length
+          ? validDocs.map((d) => ({
+              documentType: d.documentType || undefined,
+              category: 'KYC' as const,
+              fileName: d.fileName?.trim() || undefined,
+              fileUrl: d.fileUrl.trim(),
+              mimeType: d.mimeType?.trim() || undefined,
+              fileSize: d.fileSize ? Number(d.fileSize) : undefined,
+              issueDate: d.issueDate?.trim() || undefined,
+              expiryDate: d.expiryDate?.trim() || undefined,
+              uploadedBy: d.uploadedBy?.trim() || undefined,
+              status: d.status || 'PENDING',
+              isVerified: d.isVerified ?? false,
+            }))
+          : undefined,
+      };
+      const response = await createKycAction(kycClient.id, payload);
+      await loadClients();
+      setKycLastRecord(response.kycRecord);
+      setKycLastValues(values);
+      setKycPanelMode('view');
+      notification.success({
+        placement: 'topRight',
+        message: 'KYC Submitted',
+        description: `KYC record created for ${kycClient.fullName}.`,
+      });
+    } catch (err) {
+      notification.error({
+        placement: 'topRight',
+        message: 'Submission Failed',
+        description: err instanceof Error ? err.message : 'Unable to submit KYC review.',
+      });
+    } finally {
+      setSavingKyc(false);
     }
   };
 
@@ -930,24 +1289,74 @@ const CRM: React.FC = () => {
       render: (value: string) => prettyDate(value),
     },
     {
-      title: 'Actions',
+      title: '',
       key: 'actions',
-      width: 190,
-      render: (_, row) => (
-        <Space size={6} className="crm-row-actions">
-          <Button size="small" icon={<EyeOutlined />} onClick={() => openClientDrawer(row, 'view')}>
-            {isCompact ? '' : 'View'}
-          </Button>
-          <Button size="small" icon={<EditOutlined />} onClick={() => openClientDrawer(row, 'edit')}>
-            {isCompact ? '' : 'Edit'}
-          </Button>
-          <Button size="small" danger={row.isActive} icon={row.isActive ? <StopOutlined /> : <UserSwitchOutlined />} onClick={() => toggleClientStatus(row)}>
-            {isCompact ? '' : row.isActive ? 'Disable' : 'Enable'}
-          </Button>
-        </Space>
-      ),
+      width: 56,
+      align: 'center' as const,
+      render: (_, row) => {
+        const items: MenuProps['items'] = [
+          {
+            key: 'view',
+            label: 'View Profile',
+            icon: <EyeOutlined />,
+            onClick: () => openClientDrawer(row, 'view'),
+          },
+          {
+            key: 'edit',
+            label: 'Edit Profile',
+            icon: <EditOutlined />,
+            onClick: () => openClientDrawer(row, 'edit'),
+          },
+          { type: 'divider' },
+          {
+            key: 'workflow',
+            label: 'Workflow Controls',
+            icon: <SettingOutlined />,
+            onClick: () => openWorkflowDrawer(row),
+          },
+          {
+            key: 'kyc',
+            label: 'KYC Review',
+            icon: <SafetyCertificateOutlined />,
+            onClick: () => openKycDrawer(row),
+          },
+          { type: 'divider' },
+          {
+            key: 'toggle',
+            label: row.isActive ? 'Disable Client' : 'Enable Client',
+            icon: row.isActive ? <StopOutlined /> : <UserSwitchOutlined />,
+            danger: row.isActive,
+            onClick: () => toggleClientStatus(row),
+          },
+        ];
+        return (
+          <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight" overlayClassName="crm-action-menu">
+            <Button
+              type="text"
+              className="crm-action-trigger"
+              icon={<MoreOutlined />}
+              onClick={(e) => e.stopPropagation()}
+            />
+          </Dropdown>
+        );
+      },
     },
   ];
+
+  const totalSteps = clientTypeWatch === 'CORPORATE' ? 2 : 4;
+  const safeStep = Math.min(currentStep, totalSteps - 1);
+
+  const handleStepNext = async () => {
+    const stepFields = clientTypeWatch === 'CORPORATE'
+      ? (CORPORATE_STEP_REQUIRED[currentStep] ?? [])
+      : (INDIVIDUAL_STEP_REQUIRED[currentStep] ?? []);
+    try {
+      if (stepFields.length) await form.validateFields(stepFields);
+      setCurrentStep((s) => s + 1);
+    } catch {
+      // form will show validation errors inline
+    }
+  };
 
   return (
     <div className="crm-shell">
@@ -1085,18 +1494,24 @@ const CRM: React.FC = () => {
                   </div>
                 </div>
 
-                <Space className="crm-mobile-actions" size={8}>
-                  <Button size="small" icon={<EyeOutlined />} onClick={() => openClientDrawer(row, 'view')}>View</Button>
-                  <Button size="small" icon={<EditOutlined />} onClick={() => openClientDrawer(row, 'edit')}>Edit</Button>
-                  <Button
-                    size="small"
-                    danger={row.isActive}
-                    icon={row.isActive ? <StopOutlined /> : <UserSwitchOutlined />}
-                    onClick={() => toggleClientStatus(row)}
-                  >
-                    {row.isActive ? 'Disable' : 'Enable'}
-                  </Button>
-                </Space>
+                <div className="crm-mobile-actions">
+                  {(() => {
+                    const items: MenuProps['items'] = [
+                      { key: 'view', label: 'View Profile', icon: <EyeOutlined />, onClick: () => openClientDrawer(row, 'view') },
+                      { key: 'edit', label: 'Edit Profile', icon: <EditOutlined />, onClick: () => openClientDrawer(row, 'edit') },
+                      { type: 'divider' },
+                      { key: 'workflow', label: 'Workflow Controls', icon: <SettingOutlined />, onClick: () => openWorkflowDrawer(row) },
+                      { key: 'kyc', label: 'KYC Review', icon: <SafetyCertificateOutlined />, onClick: () => openKycDrawer(row) },
+                      { type: 'divider' },
+                      { key: 'toggle', label: row.isActive ? 'Disable Client' : 'Enable Client', icon: row.isActive ? <StopOutlined /> : <UserSwitchOutlined />, danger: row.isActive, onClick: () => toggleClientStatus(row) },
+                    ];
+                    return (
+                      <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight" overlayClassName="crm-action-menu">
+                        <Button type="text" className="crm-action-trigger" icon={<MoreOutlined />} />
+                      </Dropdown>
+                    );
+                  })()}
+                </div>
               </Card>
             ))}
           </div>
@@ -1149,15 +1564,25 @@ const CRM: React.FC = () => {
         className="crm-drawer"
         extra={
           drawerMode !== 'view' ? (
-            <Space>
-              <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
-              <Button type="primary" loading={saving} htmlType="submit" form="crm-client-form">
-                {drawerMode === 'create' ? 'Create Profile' : 'Save Changes'}
-              </Button>
-            </Space>
+            <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
+          ) : activeClient ? (
+            <Button
+              type="primary"
+              icon={<EditOutlined />}
+              onClick={() => { void openClientDrawer(activeClient, 'edit'); }}
+            >
+              Edit Profile
+            </Button>
           ) : undefined
         }
       >
+        {/* Premium read-only view */}
+        {drawerMode === 'view' && clientViewValues && (
+          <ClientProfileView values={clientViewValues} activeClient={activeClient} />
+        )}
+
+        {/* Create / Edit form — always mounted for Form.useWatch, hidden in view mode */}
+        <div style={{ display: drawerMode === 'view' ? 'none' : 'block' }}>
         <Form
           id="crm-client-form"
           form={form}
@@ -1181,389 +1606,838 @@ const CRM: React.FC = () => {
             });
           }}
         >
-          <FormSection title="Workflow Controls" subtitle="Client lifecycle, assignment, and organization mapping">
-            <Col xs={24} md={8}>
-              <Form.Item label="Status" name="status" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Active', value: 'ACTIVE' },
-                  { label: 'Inactive', value: 'INACTIVE' },
-                  { label: 'Blacklisted', value: 'BLACKLISTED' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Source" name="source" rules={[{ required: true }]}>
-                <Input placeholder="Website / Branch / Broker" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Risk Score" name="riskScore">
-                <Input type="number" placeholder="0 - 100" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Organization ID" name="organizationId" rules={[uuidRule('Organization ID')]}>
-                <Input placeholder="UUID" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Assigned Agent ID" name="assignedAgentId" rules={[uuidRule('Assigned Agent ID')]}>
-                <Input placeholder="UUID" />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {/* Client Type â€” always visible, drives which step path to follow */}
+          <div className="crm-type-bar">
+            <Form.Item label="Client Type" name="clientType" rules={[{ required: true }]} style={{ marginBottom: 0 }}>
+              <Select
+                disabled={drawerMode === 'view'}
+                options={[
+                  { label: 'Individual', value: 'INDIVIDUAL' },
+                  { label: 'Corporate', value: 'CORPORATE' },
+                ]}
+                onChange={() => setCurrentStep(0)}
+              />
+            </Form.Item>
+          </div>
 
-          <FormSection title="Identity" subtitle="Core profile attributes for onboarding and policy eligibility">
-            <Col xs={24} md={12}>
-              <Form.Item label="First Name" name="firstName" rules={[{ required: true, message: 'First name is required' }]}>
-                <Input placeholder="Enter first name" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Middle Name" name="middleName">
-                <Input placeholder="Enter middle name" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Last Name" name="lastName" rules={[{ required: true, message: 'Last name is required' }]}>
-                <Input placeholder="Enter last name" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Client Type" name="clientType" rules={[{ required: true }]}>
-                <Select options={[{ label: 'Individual', value: 'INDIVIDUAL' }, { label: 'Corporate', value: 'CORPORATE' }]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Date of Birth" name="dob" rules={[isoDateRule('Date of Birth')]}>
-                <Input type="date" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Gender" name="gender">
-                <Select placeholder="Select gender" options={[
-                  { label: 'Male', value: 'MALE' },
-                  { label: 'Female', value: 'FEMALE' },
-                  { label: 'Other', value: 'OTHER' },
-                ]} allowClear />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Marital Status" name="maritalStatus">
-                <Select placeholder="Select marital status" options={[
-                  { label: 'Single', value: 'SINGLE' },
-                  { label: 'Married', value: 'MARRIED' },
-                  { label: 'Divorced', value: 'DIVORCED' },
-                  { label: 'Widowed', value: 'WIDOWED' },
-                ]} allowClear />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Nationality" name="nationality">
-                <Input placeholder="Mauritian" />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {drawerMode !== 'view' && (
+            <Steps
+              current={safeStep}
+              size="small"
+              className="crm-form-steps"
+              items={clientTypeWatch === 'CORPORATE'
+                ? [
+                    { title: 'Company Details' },
+                    { title: 'Contact & Address' },
+                  ]
+                : [
+                    { title: 'Personal Details' },
+                    { title: 'Professional Info' },
+                    { title: 'Contact & Address' },
+                    { title: 'Next of Kin' },
+                  ]
+              }
+            />
+          )}
 
-          <FormSection title="Contact Channels" subtitle="Primary and secondary communication endpoints">
-            <Col xs={24} md={12}>
-              <Form.Item label="Email Address" name="email" rules={[{ required: true, type: 'email', message: 'Valid email is required' }]}>
-                <Input placeholder="client@domain.mu" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Mobile Number" name="phone" rules={[{ required: true, message: 'Phone number is required' }]}>
-                <Input placeholder="+230 ..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="WhatsApp" name="whatsapp">
-                <Input placeholder="+230 ..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="WhatsApp / Alternate" name="alternatePhone">
-                <Input placeholder="Optional alternate contact" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Website" name="website">
-                <Input placeholder="https://..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="KYC Status" name="kycStatus" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Pending', value: 'PENDING' },
-                  { label: 'Verified', value: 'VERIFIED' },
-                  { label: 'Rejected', value: 'REJECTED' },
-                ]} />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {/* Individual — Step 0 | View (individual) */}
+          <div style={{ display: clientTypeWatch !== 'CORPORATE' && (drawerMode === 'view' || safeStep === 0) ? 'block' : 'none' }}>
+            <FormSection title="Personal Details" subtitle="Basic personal and profile information">
+              <Col xs={24} md={12}>
+                <Form.Item label="First Name" name="firstName" rules={[{ required: true, message: 'First name is required' }]}>
+                  <Input placeholder="Enter first name" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Middle Name" name="middleName">
+                  <Input placeholder="Enter middle name" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Last Name" name="lastName" rules={[{ required: true, message: 'Last name is required' }]}>
+                  <Input placeholder="Enter last name" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Date of Birth" name="dob" rules={[isoDateRule('Date of Birth')]}>
+                  <Input type="date" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Gender" name="gender">
+                  <Select placeholder="Select gender" options={[
+                    { label: 'Male', value: 'MALE' },
+                    { label: 'Female', value: 'FEMALE' },
+                    { label: 'Other', value: 'OTHER' },
+                  ]} allowClear />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Marital Status" name="maritalStatus">
+                  <Select placeholder="Select marital status" options={[
+                    { label: 'Single', value: 'SINGLE' },
+                    { label: 'Married', value: 'MARRIED' },
+                    { label: 'Divorced', value: 'DIVORCED' },
+                    { label: 'Widowed', value: 'WIDOWED' },
+                  ]} allowClear />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Nationality" name="nationality">
+                  <Input placeholder="Mauritian" />
+                </Form.Item>
+              </Col>
+            </FormSection>
+          </div>
 
-          <FormSection title="Professional Snapshot" subtitle="Employment or company context for underwriting operations">
-            <Col xs={24} md={12}>
-              <Form.Item label="Corporate Name" name="corporateName">
-                <Input placeholder="Legal company name" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Role / Occupation" name="occupation">
-                <Input placeholder="Role or job title" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Industry" name="industry">
-                <Input placeholder="Sector or business type" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Risk Level" name="riskLevel" rules={[{ required: true }]}>
-                <Select options={[
-                  { label: 'Low', value: 'LOW' },
-                  { label: 'Medium', value: 'MEDIUM' },
-                  { label: 'High', value: 'HIGH' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Employer Name" name="employerName">
-                <Input placeholder="Employer or Group" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Annual Income" name="annualIncome">
-                <Input type="number" placeholder="850000" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="NIC Number" name="nicNumber">
-                <Input placeholder="N123456" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Passport Number" name="passportNumber">
-                <Input placeholder="P123456" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="License Number" name="licenseNumber">
-                <Input placeholder="LIC-999" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="License Expiry" name="licenseExpiry" rules={[isoDateRule('License Expiry')]}>
-                <Input type="date" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Business Registration No (BRN)" name="brn">
-                <Input placeholder="BRN..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="VAT Number" name="vatNumber">
-                <Input placeholder="VAT..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Trade Name" name="tradeName">
-                <Input placeholder="Trading / brand name" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Incorporation Date" name="incorporationDate" rules={[isoDateRule('Incorporation Date')]}>
-                <Input type="date" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Legal Structure" name="legalStructure">
-                <Input placeholder="e.g. Sole Trader, Ltd, PLC" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={24}>
-              <Form.Item label="Products / Services" name="productsServices">
-                <Input placeholder="Describe main products or services" />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {/* Individual — Step 1 | View (individual) */}
+          <div style={{ display: clientTypeWatch !== 'CORPORATE' && (drawerMode === 'view' || safeStep === 1) ? 'block' : 'none' }}>
+            <FormSection title="Professional Info" subtitle="Employment, income, and identification details">
+              <Col xs={24} md={12}>
+                <Form.Item label="Occupation" name="occupation">
+                  <Input placeholder="Role or job title" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Employer Name" name="employerName">
+                  <Input placeholder="Employer or Group" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Annual Income" name="annualIncome">
+                  <Input type="number" placeholder="850000" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="NIC Number" name="nicNumber">
+                  <Input placeholder="N123456" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Passport Number" name="passportNumber">
+                  <Input placeholder="P123456" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="License Number" name="licenseNumber">
+                  <Input placeholder="LIC-999" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="License Expiry" name="licenseExpiry" rules={[isoDateRule('License Expiry')]}>
+                  <Input type="date" />
+                </Form.Item>
+              </Col>
+            </FormSection>
+          </div>
 
-          <FormSection title="Address" subtitle="Location details for policy documents and claims correspondence">
-            <Col xs={24} md={8}>
-              <Form.Item label="Address Type" name="addressType">
-                <Select options={[
-                  { label: 'Registered', value: 'REGISTERED' },
-                  { label: 'Business', value: 'BUSINESS' },
-                  { label: 'Correspondence', value: 'CORRESPONDENCE' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={24}>
-              <Form.Item label="Address Line" name="addressLine1">
-                <Input placeholder="Street and locality" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={24}>
-              <Form.Item label="Address Line 2" name="addressLine2">
-                <Input placeholder="Optional" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={24}>
-              <Form.Item label="Address Line 3" name="addressLine3">
-                <Input placeholder="Optional" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="City" name="city">
-                <Input placeholder="City" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Country" name="country">
-                <Input placeholder="Country" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Postal Code" name="postalCode">
-                <Input placeholder="Postal code" />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {/* Corporate — Step 0 | View (corporate) */}
+          <div style={{ display: clientTypeWatch === 'CORPORATE' && (drawerMode === 'view' || safeStep === 0) ? 'block' : 'none' }}>
+            <FormSection title="Company Details" subtitle="Business registration and corporate information">
+              <Col xs={24} md={12}>
+                <Form.Item label="Corporate Name" name="corporateName">
+                  <Input placeholder="Legal company name" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Trade Name" name="tradeName">
+                  <Input placeholder="Trading / brand name" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Business Registration No (BRN)" name="brn">
+                  <Input placeholder="BRN..." />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="VAT Number" name="vatNumber">
+                  <Input placeholder="VAT..." />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Industry" name="industry">
+                  <Input placeholder="Sector or business type" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Incorporation Date" name="incorporationDate" rules={[isoDateRule('Incorporation Date')]}>
+                  <Input type="date" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Legal Structure" name="legalStructure">
+                  <Input placeholder="e.g. Sole Trader, Ltd, PLC" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={24}>
+                <Form.Item label="Products / Services" name="productsServices">
+                  <Input placeholder="Describe main products or services" />
+                </Form.Item>
+              </Col>
+            </FormSection>
+          </div>
 
-          <FormSection title="Next Of Kin" subtitle="Relationship details for emergency and compliance records">
-            <Col xs={24} md={12}>
-              <Form.Item label="Name" name="nextOfKinName">
-                <Input placeholder="Jane Doe" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Relationship" name="nextOfKinRelationship">
-                <Input placeholder="Spouse" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Phone" name="nextOfKinPhone">
-                <Input placeholder="+230..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Email" name="nextOfKinEmail">
-                <Input placeholder="jane@example.com" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={24}>
-              <Form.Item label="Address" name="nextOfKinAddress">
-                <Input placeholder="Residential address" />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {/* Individual — Step 2 | Corporate — Step 1 | View (both) */}
+          <div style={{ display: drawerMode === 'view' || safeStep === (clientTypeWatch === 'CORPORATE' ? 1 : 2) ? 'block' : 'none' }}>
+            <FormSection title="Contact Information" subtitle="Email, phone, and other contact details">
+              <Col xs={24} md={12}>
+                <Form.Item label="Email Address" name="email" rules={[{ required: true, type: 'email', message: 'Valid email is required' }]}>
+                  <Input placeholder="client@domain.mu" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Mobile Number" name="phone" rules={[{ required: true, message: 'Phone number is required' }]}>
+                  <Input placeholder="+230 ..." />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="WhatsApp" name="whatsapp">
+                  <Input placeholder="+230 ..." />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Alternate Phone" name="alternatePhone">
+                  <Input placeholder="Optional alternate contact" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Website" name="website">
+                  <Input placeholder="https://..." />
+                </Form.Item>
+              </Col>
+            </FormSection>
+            <FormSection title="Address" subtitle="Residential or business address">
+              <Col xs={24} md={8}>
+                <Form.Item label="Address Type" name="addressType">
+                  <Select options={[
+                    { label: 'Registered', value: 'REGISTERED' },
+                    { label: 'Business', value: 'BUSINESS' },
+                    { label: 'Correspondence', value: 'CORRESPONDENCE' },
+                  ]} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={24}>
+                <Form.Item label="Address Line 1" name="addressLine1">
+                  <Input placeholder="Street and locality" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={24}>
+                <Form.Item label="Address Line 2" name="addressLine2">
+                  <Input placeholder="Optional" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={24}>
+                <Form.Item label="Address Line 3" name="addressLine3">
+                  <Input placeholder="Optional" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="City" name="city">
+                  <Input placeholder="City" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Country" name="country">
+                  <Input placeholder="Country" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Postal Code" name="postalCode">
+                  <Input placeholder="Postal code" />
+                </Form.Item>
+              </Col>
+            </FormSection>
+          </div>
 
-          <FormSection title="KYC & Documents" subtitle="Initial KYC record, linked evidence, and verification pipeline">
-            <Col xs={24} md={12}>
-              <Form.Item label="KYC Remarks" name="kycRemarks">
-                <Input placeholder="Initial KYC" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="KYC Risk Flag" name="kycRiskFlag">
-                <Select options={[
-                  { label: 'Normal', value: 'NORMAL' },
-                  { label: 'Suspicious', value: 'SUSPICIOUS' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="KYC Document Type" name="kycDocumentType">
-                <Input placeholder="passport" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="KYC Document URL" name="kycDocumentUrl">
-                <Input placeholder="https://storage/doc1.pdf" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Risk Factor ID" name="riskFactorId" rules={[uuidRule('Risk Factor ID')]}>
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Select risk factor"
-                  options={riskFactors.map((factor) => ({
-                    label: `${factor.name}${factor.code ? ` (${factor.code})` : ''}`,
-                    value: factor.id,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Risk Factor Value" name="riskFactorValue">
-                <Input placeholder="Yes" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Risk Factor Score" name="riskFactorScore">
-                <Input type="number" placeholder="10" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Document Type" name="documentType">
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Select document type"
-                  options={documentTypes.map((docType) => ({
-                    label: docType.name,
-                    value: docType.code || docType.name,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Category" name="documentCategory">
-                <Select options={[
-                  { label: 'KYC', value: 'KYC' },
-                  { label: 'Legal', value: 'LEGAL' },
-                  { label: 'Financial', value: 'FINANCIAL' },
-                  { label: 'Insurance', value: 'INSURANCE' },
-                  { label: 'Other', value: 'OTHER' },
-                ]} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="File Name" name="documentFileName">
-                <Input placeholder="passport.pdf" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="File URL" name="documentFileUrl">
-                <Input placeholder="https://storage/passport.pdf" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="MIME Type" name="documentMimeType">
-                <Input placeholder="application/pdf" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="File Size (bytes)" name="documentFileSize">
-                <Input type="number" placeholder="204800" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Issue Date" name="documentIssueDate" rules={[isoDateRule('Issue Date')]}>
-                <Input type="date" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Expiry Date" name="documentExpiryDate" rules={[isoDateRule('Expiry Date')]}>
-                <Input type="date" />
-              </Form.Item>
-            </Col>
-          </FormSection>
+          {/* Individual only — Next of Kin shown in view mode */}
+          <div style={{ display: clientTypeWatch !== 'CORPORATE' && (drawerMode === 'view' || safeStep === 3) ? 'block' : 'none' }}>
+            <FormSection title="Next of Kin" subtitle="Emergency contact and relationship details">
+              <Col xs={24} md={12}>
+                <Form.Item label="Name" name="nextOfKinName">
+                  <Input placeholder="Jane Doe" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Relationship" name="nextOfKinRelationship">
+                  <Input placeholder="Spouse" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Phone" name="nextOfKinPhone">
+                  <Input placeholder="+230..." />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Email" name="nextOfKinEmail">
+                  <Input placeholder="jane@example.com" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={24}>
+                <Form.Item label="Address" name="nextOfKinAddress">
+                  <Input placeholder="Residential address" />
+                </Form.Item>
+              </Col>
+            </FormSection>
+          </div>
+
+          {drawerMode !== 'view' && (
+            <div className="crm-step-nav">
+              {safeStep > 0 && (
+                <Button onClick={() => setCurrentStep((s) => s - 1)}>Previous</Button>
+              )}
+              {safeStep < totalSteps - 1 ? (
+                <Button type="primary" onClick={handleStepNext}>Next</Button>
+              ) : (
+                <Button type="primary" loading={saving} onClick={() => form.submit()}>
+                  {drawerMode === 'create' ? 'Create Profile' : 'Save Changes'}
+                </Button>
+              )}
+            </div>
+          )}
         </Form>
+        </div>
+      </Drawer>
+
+      {/* ── Workflow Controls Drawer ───────────────────────── */}
+      <Drawer
+        title={
+          <div className="crm-action-drawer-title">
+            <SettingOutlined className="crm-action-drawer-icon workflow" />
+            <div>
+              <div>Workflow Controls</div>
+              {workflowClient && <div className="crm-action-drawer-sub">{workflowClient.fullName}</div>}
+            </div>
+          </div>
+        }
+        open={workflowDrawerOpen}
+        onClose={() => setWorkflowDrawerOpen(false)}
+        width={screens.xs ? '100%' : 520}
+        destroyOnHidden
+        className="crm-drawer"
+        extra={
+          workflowPanelMode === 'view' ? (
+            <Button icon={<EditOutlined />} onClick={() => setWorkflowPanelMode('edit')}>Edit</Button>
+          ) : (
+            <Button onClick={() => setWorkflowDrawerOpen(false)}>Cancel</Button>
+          )
+        }
+        footer={
+          workflowPanelMode === 'edit' ? (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => { workflowViewData ? setWorkflowPanelMode('view') : setWorkflowDrawerOpen(false); }}>
+                Cancel
+              </Button>
+              <Button type="primary" loading={savingWorkflow} onClick={() => workflowForm.submit()}>
+                Save Changes
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        {/* ─ VIEW mode ─ */}
+        {workflowPanelMode === 'view' && workflowViewData && (
+          <div className="crm-panel-view">
+            <div className="crm-panel-view-section">
+              <div className="crm-panel-view-section-title">Account Status</div>
+              <div className="crm-panel-view-grid">
+                <ViewField label="Status" value={workflowViewData.status} />
+                <ViewField label="Source" value={workflowViewData.source} />
+                <ViewField label="Risk Level" value={workflowViewData.riskLevel} />
+                <ViewField label="Risk Score" value={workflowViewData.riskScore !== undefined ? String(workflowViewData.riskScore) : undefined} />
+                <ViewField label="Organization ID" value={workflowViewData.organizationId} full />
+                <ViewField label="Assigned Agent ID" value={workflowViewData.assignedAgentId} full />
+              </div>
+            </div>
+
+            {(workflowViewData.riskFactorValues ?? []).length > 0 && (
+              <div className="crm-panel-view-section">
+                <div className="crm-panel-view-section-title">Risk Factor Values</div>
+                {workflowViewData.riskFactorValues.map((r, i) => (
+                  <div key={i} className="crm-panel-list-item">
+                    <div className="crm-panel-view-grid">
+                      <ViewField label="Factor ID" value={r.riskFactorId} full />
+                      <ViewField label="Value" value={r.value} />
+                      <ViewField label="Score" value={String(r.score)} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(workflowViewData.riskAssessments ?? []).length > 0 && (
+              <div className="crm-panel-view-section">
+                <div className="crm-panel-view-section-title">Risk Assessments</div>
+                {workflowViewData.riskAssessments.map((a, i) => (
+                  <div key={i} className="crm-panel-list-item">
+                    <div className="crm-panel-view-grid">
+                      <ViewField label="Score" value={String(a.score)} />
+                      <ViewField label="Risk Level" value={a.riskLevel} />
+                      <ViewField label="Assessed At" value={a.assessedAt ? prettyDate(a.assessedAt) : undefined} />
+                      <ViewField label="Assessed By" value={a.assessedBy} full />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(workflowViewData.agentAssignments ?? []).length > 0 && (
+              <div className="crm-panel-view-section">
+                <div className="crm-panel-view-section-title">Agent Assignments</div>
+                {workflowViewData.agentAssignments.map((a, i) => (
+                  <div key={i} className="crm-panel-list-item">
+                    <div className="crm-panel-view-grid">
+                      <ViewField label="Agent ID" value={a.agentId} full />
+                      <ViewField label="Assigned At" value={a.assignedAt ? prettyDate(a.assignedAt) : undefined} />
+                      <ViewField label="Active" value={a.isActive ? 'Yes' : 'No'} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ─ EDIT mode ─ */}
+        {workflowPanelMode === 'edit' && (
+          <Form form={workflowForm} layout="vertical" onFinish={handleWorkflowSave}>
+            <div className="crm-action-drawer-section">
+              <div className="crm-action-drawer-section-title">Account Status</div>
+              <Row gutter={[12, 0]}>
+                <Col xs={24} md={12}>
+                  <Form.Item label="Client Status" name="status" rules={[{ required: true }]}>
+                    <Select options={[
+                      { label: 'Active', value: 'ACTIVE' },
+                      { label: 'Inactive', value: 'INACTIVE' },
+                      { label: 'Blacklisted', value: 'BLACKLISTED' },
+                    ]} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item label="Acquisition Source" name="source">
+                    <Input placeholder="Broker, Portal, Branch..." />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </div>
+
+            <div className="crm-action-drawer-section">
+              <div className="crm-action-drawer-section-title">Risk Profile</div>
+              <Row gutter={[12, 0]}>
+                <Col xs={24} md={12}>
+                  <Form.Item label="Risk Level" name="riskLevel" rules={[{ required: true }]}>
+                    <Select options={[
+                      { label: 'Low', value: 'LOW' },
+                      { label: 'Medium', value: 'MEDIUM' },
+                      { label: 'High', value: 'HIGH' },
+                    ]} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item label="Risk Score (0–100)" name="riskScore">
+                    <Input type="number" min={0} max={100} placeholder="0" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <div className="crm-sublist-label">Risk Factor Values</div>
+              <Form.List name="riskFactorValues">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, name, ...rest }) => (
+                      <div key={key} className="crm-sublist-row">
+                        <Row gutter={[8, 0]} align="top">
+                          <Col xs={24} md={11}>
+                            <Form.Item {...rest} name={[name, 'riskFactorId']} label="Factor ID" rules={[uuidRule('Risk Factor ID')]}>
+                              <Input placeholder="UUID" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={20} md={8}>
+                            <Form.Item {...rest} name={[name, 'value']} label="Value">
+                              <Input placeholder="Description" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={3} md={4}>
+                            <Form.Item {...rest} name={[name, 'score']} label="Score">
+                              <Input type="number" placeholder="0" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={1} md={1} style={{ paddingTop: 30 }}>
+                            <MinusCircleOutlined className="crm-kyc-doc-remove" onClick={() => remove(name)} />
+                          </Col>
+                        </Row>
+                      </div>
+                    ))}
+                    <Button type="dashed" onClick={() => add()} icon={<PlusOutlined />} block className="crm-kyc-add-doc">
+                      Add Risk Factor
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </div>
+
+            <div className="crm-action-drawer-section">
+              <div className="crm-action-drawer-section-title">Risk Assessments</div>
+              <Form.List name="riskAssessments">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, name, ...rest }) => (
+                      <div key={key} className="crm-sublist-row">
+                        <Row gutter={[8, 0]} align="top">
+                          <Col xs={24} md={5}>
+                            <Form.Item {...rest} name={[name, 'score']} label="Score">
+                              <Input type="number" placeholder="0" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={7}>
+                            <Form.Item {...rest} name={[name, 'riskLevel']} label="Level">
+                              <Select options={[{ label: 'Low', value: 'LOW' }, { label: 'Medium', value: 'MEDIUM' }, { label: 'High', value: 'HIGH' }]} />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={11}>
+                            <Form.Item {...rest} name={[name, 'assessedBy']} label="Assessed By (UUID)" rules={[uuidRule('Assessed By')]}>
+                              <Input placeholder="Agent UUID" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item {...rest} name={[name, 'assessedAt']} label="Assessed At">
+                              <Input type="datetime-local" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={11}>
+                            <div style={{ paddingTop: 4 }}>
+                              <MinusCircleOutlined className="crm-kyc-doc-remove" onClick={() => remove(name)} />
+                            </div>
+                          </Col>
+                        </Row>
+                      </div>
+                    ))}
+                    <Button type="dashed" onClick={() => add()} icon={<PlusOutlined />} block className="crm-kyc-add-doc">
+                      Add Assessment
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </div>
+
+            <div className="crm-action-drawer-section">
+              <div className="crm-action-drawer-section-title">Assignment</div>
+              <Row gutter={[12, 0]}>
+                <Col xs={24}>
+                  <Form.Item label="Organization ID" name="organizationId" rules={[uuidRule('Organization ID')]}>
+                    <Input placeholder="UUID of owning organization" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24}>
+                  <Form.Item label="Assigned Agent ID" name="assignedAgentId" rules={[uuidRule('Assigned Agent ID')]}>
+                    <Input placeholder="UUID of responsible agent" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <div className="crm-sublist-label">Agent Assignments</div>
+              <Form.List name="agentAssignments">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, name, ...rest }) => (
+                      <div key={key} className="crm-sublist-row">
+                        <Row gutter={[8, 0]} align="top">
+                          <Col xs={24} md={11}>
+                            <Form.Item {...rest} name={[name, 'agentId']} label="Agent ID" rules={[uuidRule('Agent ID')]}>
+                              <Input placeholder="UUID" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={11}>
+                            <Form.Item {...rest} name={[name, 'assignedAt']} label="Assigned At">
+                              <Input type="datetime-local" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={20} md={11}>
+                            <Form.Item {...rest} name={[name, 'isActive']} label="Active">
+                              <Select options={[{ label: 'Yes', value: true }, { label: 'No', value: false }]} />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={4} md={1} style={{ paddingTop: 30 }}>
+                            <MinusCircleOutlined className="crm-kyc-doc-remove" onClick={() => remove(name)} />
+                          </Col>
+                        </Row>
+                      </div>
+                    ))}
+                    <Button type="dashed" onClick={() => add({ isActive: true, assignedAt: new Date().toISOString().slice(0, 16) })} icon={<PlusOutlined />} block className="crm-kyc-add-doc">
+                      Add Agent Assignment
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </div>
+          </Form>
+        )}
+      </Drawer>
+
+      {/* ── KYC Review Drawer ─────────────────────────────── */}
+      <Drawer
+        title={
+          <div className="crm-action-drawer-title">
+            <SafetyCertificateOutlined className="crm-action-drawer-icon kyc" />
+            <div>
+              <div>KYC Review</div>
+              {kycClient && (
+                <div className="crm-action-drawer-sub">
+                  {kycClient.fullName}
+                  <Tag
+                    color={kycClient.clientType === 'CORPORATE' ? 'geekblue' : 'cyan'}
+                    style={{ marginLeft: 8, fontSize: 10 }}
+                  >
+                    {kycClient.clientType === 'CORPORATE' ? 'Corporate' : 'Individual'}
+                  </Tag>
+                </div>
+              )}
+            </div>
+          </div>
+        }
+        open={kycDrawerOpen}
+        onClose={() => setKycDrawerOpen(false)}
+        width={screens.xs ? '100%' : screens.md ? 660 : 720}
+        destroyOnHidden
+        className="crm-drawer"
+        extra={
+          kycPanelMode === 'view' ? (
+            <Button
+              icon={<PlusOutlined />}
+              onClick={() => {
+                kycForm.resetFields();
+                kycForm.setFieldsValue({ status: 'PENDING', riskFlag: 'NORMAL', remarks: '', documents: [] });
+                setKycLastRecord(null);
+                setKycLastValues(null);
+                setKycPanelMode('edit');
+              }}
+            >
+              New Submission
+            </Button>
+          ) : (
+            <Button onClick={() => setKycDrawerOpen(false)}>Cancel</Button>
+          )
+        }
+        footer={
+          kycPanelMode === 'edit' ? (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => { kycLastValues ? setKycPanelMode('view') : setKycDrawerOpen(false); }}>
+                Cancel
+              </Button>
+              <Button type="primary" loading={savingKyc} onClick={() => kycForm.submit()}>
+                Submit KYC
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        <Spin spinning={loadingKyc} style={{ minHeight: 200 }}>
+        {/* ─ VIEW mode ─ */}
+        {!loadingKyc && kycPanelMode === 'view' && kycLastValues && (
+          <div className="crm-panel-view">
+            {/* Status banner */}
+            <div className={`crm-kyc-status-banner crm-kyc-status-${(kycLastValues.status ?? 'PENDING').toLowerCase()}`}>
+              <SafetyCertificateOutlined style={{ fontSize: 22, marginRight: 10 }} />
+              <div>
+                <div className="crm-kyc-status-banner-label">KYC Status</div>
+                <div className="crm-kyc-status-banner-value">{kycLastValues.status}</div>
+              </div>
+              <div className="crm-kyc-status-banner-right">
+                <Tag color={kycLastValues.riskFlag === 'SUSPICIOUS' ? 'error' : 'success'} style={{ fontSize: 12 }}>
+                  {kycLastValues.riskFlag === 'SUSPICIOUS' ? 'Suspicious' : 'Normal Risk'}
+                </Tag>
+              </div>
+            </div>
+
+            {kycLastRecord?.id && (
+              <div className="crm-panel-view-section">
+                <div className="crm-panel-view-section-title">Record Reference</div>
+                <div className="crm-panel-view-grid">
+                  <ViewField label="KYC Record ID" value={kycLastRecord.id} full />
+                </div>
+              </div>
+            )}
+
+            <div className="crm-panel-view-section">
+              <div className="crm-panel-view-section-title">Review Decision</div>
+              <div className="crm-panel-view-grid">
+                <ViewField label="Status" value={kycLastValues.status} />
+                <ViewField label="Risk Flag" value={kycLastValues.riskFlag} />
+                <ViewField label="Remarks" value={kycLastValues.remarks} full />
+              </div>
+            </div>
+
+            {(kycLastValues.documents ?? []).length > 0 && (
+              <div className="crm-panel-view-section">
+                <div className="crm-panel-view-section-title">
+                  Supporting Documents ({kycLastValues.documents.length})
+                </div>
+                {kycLastValues.documents.map((doc, i) => (
+                  <div key={i} className="crm-panel-list-item">
+                    <div className="crm-panel-doc-header">
+                      <span className="crm-panel-doc-type">{doc.documentType || 'Document'}</span>
+                      <Tag color={doc.status === 'VERIFIED' ? 'success' : doc.status === 'REJECTED' ? 'error' : 'warning'} style={{ fontSize: 10 }}>
+                        {doc.status || 'PENDING'}
+                      </Tag>
+                      {doc.isVerified && <Tag color="success" style={{ fontSize: 10 }}>Verified</Tag>}
+                    </div>
+                    <div className="crm-panel-view-grid" style={{ marginTop: 6 }}>
+                      <ViewField label="File Name" value={doc.fileName} />
+                      <ViewField label="MIME Type" value={doc.mimeType} />
+                      <ViewField label="File Size" value={doc.fileSize ? `${(Number(doc.fileSize) / 1024).toFixed(1)} KB` : undefined} />
+                      <ViewField label="Issue Date" value={doc.issueDate ? prettyDate(doc.issueDate) : undefined} />
+                      <ViewField label="Expiry Date" value={doc.expiryDate ? prettyDate(doc.expiryDate) : undefined} />
+                      <ViewField label="Uploaded By" value={doc.uploadedBy} />
+                      <ViewField label="File URL" value={doc.fileUrl} full />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ─ EDIT mode ─ */}
+        {!loadingKyc && kycPanelMode === 'edit' && (
+          <Form form={kycForm} layout="vertical" onFinish={handleKycSave}>
+            <div className="crm-action-drawer-section">
+              <div className="crm-action-drawer-section-title">Review Decision</div>
+              <Row gutter={[12, 0]}>
+                <Col xs={24} md={12}>
+                  <Form.Item label="KYC Status" name="status" rules={[{ required: true, message: 'Status is required' }]}>
+                    <Select options={[
+                      { label: 'Pending', value: 'PENDING' },
+                      { label: 'Verified', value: 'VERIFIED' },
+                      { label: 'Rejected', value: 'REJECTED' },
+                    ]} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item label="Risk Flag" name="riskFlag">
+                    <Select options={[
+                      { label: 'Normal', value: 'NORMAL' },
+                      { label: 'Suspicious', value: 'SUSPICIOUS' },
+                    ]} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24}>
+                  <Form.Item label="Remarks" name="remarks">
+                    <Input.TextArea rows={3} placeholder="Review notes, reason for approval or rejection..." />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </div>
+
+            <div className="crm-action-drawer-section">
+              <div className="crm-action-drawer-section-title">Supporting Documents</div>
+              <Form.List name="documents">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, name, ...restField }) => (
+                      <div key={key} className="crm-kyc-doc-row">
+                        <div className="crm-kyc-doc-row-header">
+                          <span className="crm-kyc-doc-row-label">Document {name + 1}</span>
+                          <MinusCircleOutlined className="crm-kyc-doc-remove" onClick={() => remove(name)} />
+                        </div>
+                        <Row gutter={[8, 0]}>
+                          <Col xs={24} md={12}>
+                            <Form.Item {...restField} name={[name, 'documentType']} label="Document Type">
+                              <Select
+                                placeholder="Select type"
+                                options={
+                                  kycClient?.clientType === 'CORPORATE'
+                                    ? [
+                                        { label: 'BRN Certificate', value: 'brn_certificate' },
+                                        { label: 'VAT Certificate', value: 'vat_certificate' },
+                                        { label: 'Memorandum of Association', value: 'moa' },
+                                        { label: 'Shareholder Register', value: 'shareholder_register' },
+                                        { label: 'Audited Accounts', value: 'audited_accounts' },
+                                        { label: 'Utility Bill', value: 'utility_bill' },
+                                      ]
+                                    : [
+                                        { label: 'NIC Card', value: 'nic' },
+                                        { label: 'Passport', value: 'passport' },
+                                        { label: 'Driving Licence', value: 'driving_license' },
+                                        { label: 'Birth Certificate', value: 'birth_certificate' },
+                                        { label: 'Utility Bill', value: 'utility_bill' },
+                                      ]
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item {...restField} name={[name, 'fileName']} label="File Name">
+                              <Input placeholder="passport-front.jpg" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24}>
+                            <Form.Item {...restField} name={[name, 'fileUrl']} label="File URL" rules={[{ required: true, message: 'File URL is required' }]}>
+                              <Input placeholder="https://storage.example.com/clients/123/doc.pdf" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item {...restField} name={[name, 'mimeType']} label="MIME Type">
+                              <Select
+                                placeholder="image/jpeg"
+                                options={[
+                                  { label: 'JPEG Image', value: 'image/jpeg' },
+                                  { label: 'PNG Image', value: 'image/png' },
+                                  { label: 'PDF Document', value: 'application/pdf' },
+                                ]}
+                                allowClear
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={6}>
+                            <Form.Item {...restField} name={[name, 'fileSize']} label="Size (bytes)">
+                              <Input type="number" placeholder="245001" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={6}>
+                            <Form.Item {...restField} name={[name, 'status']} label="Doc Status">
+                              <Select options={[
+                                { label: 'Pending', value: 'PENDING' },
+                                { label: 'Verified', value: 'VERIFIED' },
+                                { label: 'Rejected', value: 'REJECTED' },
+                              ]} />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <Form.Item {...restField} name={[name, 'issueDate']} label="Issue Date">
+                              <Input type="date" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <Form.Item {...restField} name={[name, 'expiryDate']} label="Expiry Date">
+                              <Input type="date" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <Form.Item {...restField} name={[name, 'uploadedBy']} label="Uploaded By (UUID)" rules={[uuidRule('Uploaded By')]}>
+                              <Input placeholder="Agent UUID" />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <Form.Item {...restField} name={[name, 'isVerified']} label="Verified?">
+                              <Select options={[{ label: 'Yes', value: true }, { label: 'No', value: false }]} />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+                      </div>
+                    ))}
+                    <Button
+                      type="dashed"
+                      onClick={() => add({ status: 'PENDING', isVerified: false })}
+                      icon={<PlusOutlined />}
+                      block
+                      className="crm-kyc-add-doc"
+                    >
+                      Add Document
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </div>
+          </Form>
+        )}
+        </Spin>
       </Drawer>
     </div>
   );

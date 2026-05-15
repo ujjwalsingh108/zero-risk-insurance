@@ -9,6 +9,8 @@ import {
 import type { MenuProps } from 'antd';
 import { fetchPolicies, toNumber } from '../../api';
 import type { Policy } from '../../api/types';
+import { useAuth } from '../../auth/AuthContext';
+import ProtectedAction from '../../auth/ProtectedAction';
 
 const { Option } = Select;
 
@@ -80,19 +82,20 @@ const statusBadge = (status: UiPolicy['status']) => {
   return <span className={`badge ${map[status]}`}>{labels[status]}</span>;
 };
 
-const rowMenu = (_record: UiPolicy): MenuProps => ({
+const rowMenu = (canUpdate: boolean, canDelete: boolean): MenuProps => ({
   items: [
-    { key: 'view',   label: 'View Detail',   icon: <EyeOutlined /> },
-    { key: 'edit',   label: 'Edit Policy',   icon: <EditOutlined /> },
-    { key: 'endorse', label: 'Add Endorsement' },
-    { key: 'renew',  label: 'Renew Policy' },
+    { key: 'view', label: 'View Detail', icon: <EyeOutlined /> },
+    { key: 'edit', label: 'Edit Policy', icon: <EditOutlined />, disabled: !canUpdate },
+    { key: 'endorse', label: 'Add Endorsement', disabled: !canUpdate },
+    { key: 'renew', label: 'Renew Policy', disabled: !canUpdate },
     { type: 'divider' },
-    { key: 'cancel', label: 'Cancel Policy', icon: <DeleteOutlined />, danger: true },
+    { key: 'cancel', label: 'Cancel Policy', icon: <DeleteOutlined />, danger: true, disabled: !canDelete },
   ],
 });
 
 const PolicyList: React.FC = () => {
   const navigate       = useNavigate();
+  const { can } = useAuth();
   const [search, setSearch]   = useState('');
   const [typeFilter, setType] = useState<string | undefined>();
   const [activeTab, setTab]   = useState('all');
@@ -180,12 +183,21 @@ const PolicyList: React.FC = () => {
     },
     {
       title: '', key: 'actions',
-      render: (_, record) => (
-        <Dropdown menu={rowMenu(record)} trigger={['click']} placement="bottomRight">
-          <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--c-text-3)', padding: '4px 6px', borderRadius: 6 }}>
-            <EllipsisOutlined style={{ fontSize: 18 }} />
-          </button>
-        </Dropdown>
+      render: () => (
+        <ProtectedAction
+          any={[
+            { resource: 'POLICIES', action: 'UPDATE' },
+            { resource: 'POLICIES', action: 'DELETE' },
+          ]}
+          mode="disable"
+          disabledReason="You do not have rights to modify this policy"
+        >
+          <Dropdown menu={rowMenu(can('POLICIES', 'UPDATE'), can('POLICIES', 'DELETE'))} trigger={['click']} placement="bottomRight">
+            <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--c-text-3)', padding: '4px 6px', borderRadius: 6 }}>
+              <EllipsisOutlined style={{ fontSize: 18 }} />
+            </button>
+          </Dropdown>
+        </ProtectedAction>
       ),
     },
   ];
@@ -208,9 +220,11 @@ const PolicyList: React.FC = () => {
         </div>
         <div className="page-actions">
           <Button icon={<DownloadOutlined />} style={{ borderRadius: 8 }}>Export</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/policies/new')} style={{ borderRadius: 8 }}>
-            New Policy
-          </Button>
+          <ProtectedAction resource="POLICIES" action="CREATE" mode="disable">
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/policies/new')} style={{ borderRadius: 8 }}>
+              New Policy
+            </Button>
+          </ProtectedAction>
         </div>
       </div>
 

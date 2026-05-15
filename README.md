@@ -71,3 +71,75 @@ export default defineConfig([
   },
 ])
 ```
+
+## RBAC/ABAC Integration (JWT + Permission Guards)
+
+This app includes a production-oriented authorization layer for a backend with JWT auth, role permissions, and user overrides.
+
+### API Base and Auth Header
+
+- Base URL: `http://localhost:3000/api/v1` (override with `VITE_API_BASE_URL`)
+- Auth header: `Authorization: Bearer <accessToken>`
+
+### Implemented Modules
+
+- `src/api/client.ts`: Typed request core, shared `ApiError`, and automatic token refresh flow.
+- `src/api/auth.ts`: Auth APIs (`login`, `register`, `refresh`, `logout`, `fetchMe`).
+- `src/api/permissions.ts`: Permission catalog/role/user/effective endpoints.
+- `src/auth/AuthContext.tsx`: Centralized auth store with:
+  - `accessToken`
+  - `refreshToken`
+  - `user`
+  - `isAuthenticated`
+  - helpers: `can`, `canManage`, `hasAny`
+- `src/auth/permissions.ts`: Permission normalization and lookup maps:
+  - exact key map: `RESOURCE:ACTION`
+  - manage wildcard map: `RESOURCE:MANAGE`
+- `src/auth/ProtectedRoute.tsx`: Route-level guards.
+- `src/auth/ProtectedAction.tsx`: UI action guards (hide/disable with tooltip).
+
+### Refresh-on-401 Behavior
+
+1. Any authenticated request that returns `401` triggers one refresh attempt (`POST /auth/refresh`).
+2. If refresh succeeds, the original request is retried once with the new access token.
+3. If refresh fails, local auth session is cleared and caller receives an auth error.
+
+### Effective Permission Strategy (Strict RBAC)
+
+At login/app bootstrap, the UI requests `GET /permissions/me/effective`.
+
+
+- Effective permissions are treated as the single frontend source of truth.
+- No hardcoded role-default fallback is used in the UI.
+- If the endpoint is unavailable or returns `403`/`404`, the client keeps an empty permission lookup and route/action guards remain blocked.
+
+If ADMIN access is blocked in a fresh environment, recover via backend bootstrap:
+
+1. Set `RBAC_BOOTSTRAP_KEY` in backend env.
+2. Login as ADMIN.
+3. Call `POST /permissions/bootstrap` with `x-rbac-bootstrap-key`.
+
+### Route and Action Guarding
+
+- Routes are guarded with `ProtectedRoute`:
+  - `/users` requires `USERS:READ`
+  - `/policies` and `/policies/:id` require `POLICIES:READ`
+  - `/crm` requires `CLIENTS:READ`
+  - `/rbac` requires `PERMISSIONS:READ`
+- Unauthorized routes redirect to `/forbidden` (dedicated 403 page).
+- Buttons and destructive operations in Users/Policies/Admin Permissions are guarded with `ProtectedAction`.
+
+### Admin Permissions Page
+
+`/rbac` now provides a full permissions console:
+
+- Permission catalog list (`GET /permissions`)
+- Role permissions with role filter (`GET /permissions/roles?role=...`)
+- Role grant/revoke (`POST /permissions/roles/grant`, `DELETE /permissions/roles/revoke`)
+- User override list (`GET /permissions/users/:userId`)
+- User override grant/revoke (`POST /permissions/users/grant`, `DELETE /permissions/users/revoke`)
+- Effective permissions viewer (`GET /permissions/users/:userId/effective`)
+
+### Important Note
+
+Frontend guards improve UX and reduce invalid actions, but they do not replace backend authorization checks.

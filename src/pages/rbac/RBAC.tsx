@@ -1,191 +1,451 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Switch, Tag, Alert, Spin } from 'antd';
-import { PlusOutlined, UserOutlined } from '@ant-design/icons';
-import { fetchUsers } from '../../api';
-import type { UserRole } from '../../api/types';
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Divider,
+  Form,
+  Input,
+  Modal,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { DeleteOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import type {
+  Action,
+  EffectivePermissionItem,
+  Resource,
+  Role,
+  RolePermission,
+  UserPermissionOverride,
+} from '../../api/types';
+import ProtectedAction from '../../auth/ProtectedAction';
+import { useAuth } from '../../auth/AuthContext';
+import { ACTIONS, RESOURCES } from '../../auth/permissions';
+import { usePermissionsAdminData } from './usePermissionsAdminData';
 
-interface RoleCard {
-  key: UserRole;
-  name: string;
-  desc: string;
-  color: string;
-  users: string[];
-  perms: string[];
-}
+const { Text } = Typography;
 
-const baseRoles: Record<UserRole, Omit<RoleCard, 'key' | 'users'>> = {
-  ADMIN: {
-    name: 'Admin',
-    desc: 'Full system access for administration and operations',
-    color: '#DC2626',
-    perms: ['Policy CRUD', 'Claims CRUD', 'User Mgmt', 'Finance', 'Settings', 'Reports', 'Audit Logs'],
-  },
-  AGENT: {
-    name: 'Agent',
-    desc: 'Manage clients and policies with limited administrative access',
-    color: '#2563EB',
-    perms: ['Policy CRUD', 'Policy View', 'Quotes', 'Customer View', 'Claims View'],
-  },
-  CUSTOMER: {
-    name: 'Customer',
-    desc: 'View own policies and claims',
-    color: '#059669',
-    perms: ['Policy View', 'Claims View', 'Documents'],
-  },
+type GrantRoleForm = {
+  role: Role;
+  resource: Resource;
+  action: Action;
 };
 
-const permSet = ['Policy CRUD', 'Policy View', 'Claims CRUD', 'Claims View', 'User Mgmt', 'Finance', 'Payments View', 'Payments Edit', 'Motor Quotes', 'Non-Motor Quotes', 'Settings', 'Reports', 'Audit Logs', 'Documents', 'Customer View', 'Quotes'];
+type GrantUserForm = {
+  userId: string;
+  resource: Resource;
+  action: Action;
+  granted: 'true' | 'false';
+  expiresAt?: string;
+};
+
+const roleOptions: Role[] = ['ADMIN', 'AGENT', 'CUSTOMER'];
 
 const RBAC: React.FC = () => {
-  const [selectedRole, setSelectedRole] = useState<UserRole>('ADMIN');
-  const [usersByRole, setUsersByRole] = useState<Record<UserRole, string[]>>({
-    ADMIN: [],
-    AGENT: [],
-    CUSTOMER: [],
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const [bootstrapOpen, setBootstrapOpen] = useState(false);
+  const [bootstrapKey, setBootstrapKey] = useState('');
+
+  const {
+    catalog,
+    rolePermissions,
+    users,
+    selectedUser,
+    selectedUserId,
+    setSelectedUserId,
+    roleFilter,
+    setRoleFilter,
+    userOverrides,
+    effective,
+    loading,
+    error,
+    refreshAll,
+    runBootstrap,
+    grantRole,
+    revokeRole,
+    grantUser,
+    revokeUser,
+  } = usePermissionsAdminData();
+
+  const [roleGrantForm] = Form.useForm<GrantRoleForm>();
+  const [userGrantForm] = Form.useForm<GrantUserForm>();
 
   useEffect(() => {
-    const loadUsers = async () => {
-      setLoading(true);
-      setError(null);
+    roleGrantForm.setFieldValue('role', roleFilter);
+  }, [roleFilter, roleGrantForm]);
 
-      try {
-        const users = await fetchUsers();
-        const grouped: Record<UserRole, string[]> = {
-          ADMIN: [],
-          AGENT: [],
-          CUSTOMER: [],
-        };
+  useEffect(() => {
+    userGrantForm.setFieldValue('userId', selectedUserId);
+  }, [selectedUserId, userGrantForm]);
 
-        for (const user of users) {
-          grouped[user.role].push(`${user.firstName} ${user.lastName}`.trim());
-        }
+  const onGrantRole = async (values: GrantRoleForm) => {
+    const success = await grantRole(values);
+    if (success) {
+      roleGrantForm.resetFields(['resource', 'action']);
+    }
+  };
 
-        setUsersByRole(grouped);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load users');
-      } finally {
-        setLoading(false);
-      }
-    };
+  const onGrantUser = async (values: GrantUserForm) => {
+    const success = await grantUser({
+      userId: values.userId,
+      resource: values.resource,
+      action: values.action,
+      granted: values.granted === 'true',
+      expiresAt: values.expiresAt || undefined,
+    });
 
-    void loadUsers();
-  }, []);
+    if (success) {
+      userGrantForm.resetFields(['resource', 'action', 'granted', 'expiresAt']);
+    }
+  };
 
-  const roles = useMemo<RoleCard[]>(() => (['ADMIN', 'AGENT', 'CUSTOMER'] as UserRole[]).map((roleKey) => ({
-    key: roleKey,
-    ...baseRoles[roleKey],
-    users: usersByRole[roleKey],
-  })), [usersByRole]);
+  const onRunBootstrap = async () => {
+    const success = await runBootstrap(bootstrapKey);
+    if (success) {
+      setBootstrapOpen(false);
+      setBootstrapKey('');
+    }
+  };
 
-  const selected = roles.find((role) => role.key === selectedRole) ?? roles[0];
+  const roleColumns: ColumnsType<RolePermission> = [
+    {
+      title: 'Resource',
+      dataIndex: ['permission', 'resource'],
+      key: 'resource',
+      render: (value: Resource) => <Tag color="blue">{value}</Tag>,
+    },
+    {
+      title: 'Action',
+      dataIndex: ['permission', 'action'],
+      key: 'action',
+      render: (value: Action) => <Tag color={value === 'MANAGE' ? 'purple' : 'default'}>{value}</Tag>,
+    },
+    {
+      title: 'Granted At',
+      dataIndex: 'grantedAt',
+      key: 'grantedAt',
+      render: (value: string) => new Date(value).toLocaleString('en-GB'),
+    },
+    {
+      title: 'Action',
+      key: 'actions',
+      render: (_, row) => (
+        <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
+          <Button danger icon={<DeleteOutlined />} size="small" onClick={() => void revokeRole(row.permissionId)}>
+            Revoke
+          </Button>
+        </ProtectedAction>
+      ),
+    },
+  ];
+
+  const userOverrideColumns: ColumnsType<UserPermissionOverride> = [
+    {
+      title: 'Resource',
+      dataIndex: ['permission', 'resource'],
+      key: 'resource',
+      render: (value: Resource) => <Tag color="cyan">{value}</Tag>,
+    },
+    {
+      title: 'Action',
+      dataIndex: ['permission', 'action'],
+      key: 'action',
+      render: (value: Action) => <Tag color={value === 'MANAGE' ? 'purple' : 'default'}>{value}</Tag>,
+    },
+    {
+      title: 'Decision',
+      dataIndex: 'granted',
+      key: 'granted',
+      render: (value: boolean) => <Tag color={value ? 'green' : 'red'}>{value ? 'ALLOW' : 'DENY'}</Tag>,
+    },
+    {
+      title: 'Expires At',
+      dataIndex: 'expiresAt',
+      key: 'expiresAt',
+      render: (value: string | null) => value ? new Date(value).toLocaleString('en-GB') : 'Never',
+    },
+    {
+      title: 'Action',
+      key: 'action',
+      render: (_, row) => (
+        <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
+          <Button danger icon={<DeleteOutlined />} size="small" onClick={() => void revokeUser(row.permissionId)}>
+            Revoke
+          </Button>
+        </ProtectedAction>
+      ),
+    },
+  ];
+
+  const effectiveColumns: ColumnsType<EffectivePermissionItem> = [
+    {
+      title: 'Resource',
+      dataIndex: 'resource',
+      key: 'resource',
+      render: (value: Resource) => <Tag>{value}</Tag>,
+    },
+    {
+      title: 'Action',
+      dataIndex: 'action',
+      key: 'action',
+      render: (value: Action) => <Tag>{value}</Tag>,
+    },
+    {
+      title: 'Granted',
+      dataIndex: 'granted',
+      key: 'granted',
+      render: (value: boolean) => <Tag color={value ? 'green' : 'red'}>{value ? 'YES' : 'NO'}</Tag>,
+    },
+    {
+      title: 'Source',
+      dataIndex: 'source',
+      key: 'source',
+      render: (value: string) => <Tag color={value === 'role' ? 'geekblue' : 'gold'}>{value}</Tag>,
+    },
+  ];
 
   return (
-    <>
+    <div className="rbac-page">
       <div className="page-header-row">
         <div>
-          <div className="page-title">RBAC — Roles &amp; Permissions</div>
-          <div className="page-subtitle">Role-based access control for Zero-Risk Insurance platform users</div>
+          <div className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <SafetyCertificateOutlined /> Admin Permissions
+          </div>
+          <div className="page-subtitle">
+            RBAC/ABAC control center with role grants, user overrides, and effective permission inspection
+          </div>
         </div>
-        <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: 8, height: 40 }}>New Role</Button>
+        <Space>
+          {user?.role === 'ADMIN' && (
+            <Button onClick={() => setBootstrapOpen(true)}>
+              Run Bootstrap
+            </Button>
+          )}
+          <Button icon={<ReloadOutlined />} onClick={() => void refreshAll()} loading={loading}>
+            Refresh
+          </Button>
+        </Space>
       </div>
+
+      <Modal
+        title="Run Strict RBAC Bootstrap"
+        open={bootstrapOpen}
+        onCancel={() => {
+          setBootstrapOpen(false);
+          setBootstrapKey('');
+        }}
+        onOk={() => void onRunBootstrap()}
+        okText="Run Bootstrap"
+        confirmLoading={loading}
+        okButtonProps={{ disabled: !bootstrapKey.trim() }}
+        destroyOnHidden
+      >
+        <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Text type="secondary">
+            Provide the one-time RBAC bootstrap key. It is sent only with this request and is not persisted.
+          </Text>
+          <Input.Password
+            value={bootstrapKey}
+            onChange={(event) => setBootstrapKey(event.target.value)}
+            placeholder="Enter x-rbac-bootstrap-key"
+            autoComplete="off"
+          />
+        </Space>
+      </Modal>
 
       {error && (
-        <div style={{ marginBottom: 12 }}>
-          <Alert type="error" showIcon message="Failed to load users" description={error} />
-        </div>
+        <Alert
+          type="error"
+          showIcon
+          message="Unable to load permissions dashboard"
+          description={error}
+          style={{ marginBottom: 12 }}
+        />
       )}
 
-      {loading && (
-        <div className="section-card" style={{ marginBottom: 12, padding: 20, textAlign: 'center' }}>
-          <Spin />
-        </div>
-      )}
+      <Tabs
+        items={[
+          {
+            key: 'catalog',
+            label: `Permission Catalog (${catalog.length})`,
+            children: (
+              <Card className="section-card" styles={{ body: { padding: 0 } }}>
+                <Table
+                  dataSource={catalog}
+                  loading={loading}
+                  rowKey="id"
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 12, showSizeChanger: false }}
+                  columns={[
+                    {
+                      title: 'Resource',
+                      dataIndex: 'resource',
+                      key: 'resource',
+                      render: (value: Resource) => <Tag color="blue">{value}</Tag>,
+                    },
+                    {
+                      title: 'Action',
+                      dataIndex: 'action',
+                      key: 'action',
+                      render: (value: Action) => <Tag color={value === 'MANAGE' ? 'purple' : 'default'}>{value}</Tag>,
+                    },
+                    { title: 'Description', dataIndex: 'description', key: 'description' },
+                  ]}
+                />
+              </Card>
+            ),
+          },
+          {
+            key: 'roles',
+            label: `Role Permissions (${rolePermissions.length})`,
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                <Card className="section-card">
+                  <Row gutter={12} align="middle">
+                    <Col xs={24} md={8}>
+                      <Text strong>Filter by role</Text>
+                      <Select
+                        value={roleFilter}
+                        onChange={setRoleFilter}
+                        style={{ width: '100%', marginTop: 6 }}
+                        options={roleOptions.map((role) => ({ label: role, value: role }))}
+                      />
+                    </Col>
+                    <Col xs={24} md={16}>
+                      <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
+                        <Form<GrantRoleForm>
+                          layout="vertical"
+                          className="rbac-form-grid"
+                          form={roleGrantForm}
+                          onFinish={(values) => void onGrantRole(values)}
+                          initialValues={{ role: roleFilter }}
+                        >
+                          <Form.Item name="role" initialValue={roleFilter} hidden>
+                            <Input />
+                          </Form.Item>
+                          <div className="rbac-fields-grid">
+                            <Form.Item name="resource" label="Resource" rules={[{ required: true, message: 'Resource is required' }]}>
+                              <Select placeholder="Select resource" options={RESOURCES.map((r) => ({ label: r, value: r }))} />
+                            </Form.Item>
+                            <Form.Item name="action" label="Action" rules={[{ required: true, message: 'Action is required' }]}>
+                              <Select placeholder="Select action" options={ACTIONS.map((a) => ({ label: a, value: a }))} />
+                            </Form.Item>
+                            <Form.Item className="rbac-submit-item" label=" ">
+                              <Button type="primary" htmlType="submit" block>Grant Permission</Button>
+                            </Form.Item>
+                          </div>
+                        </Form>
+                      </ProtectedAction>
+                    </Col>
+                  </Row>
+                </Card>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16 }}>
-        {/* Role list */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {roles.map(r => (
-            <div
-              key={r.key}
-              onClick={() => setSelectedRole(r.key)}
-              style={{
-                background: selected.key === r.key ? 'var(--c-primary-50)' : 'var(--c-surface)',
-                border: `1px solid ${selected.key === r.key ? 'var(--c-primary-200)' : 'var(--c-border)'}`,
-                borderRadius: 'var(--r-lg)',
-                padding: '14px 16px',
-                cursor: 'pointer',
-                transition: 'all 0.15s',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: r.color, flexShrink: 0 }} />
-                <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--c-text-1)' }}>{r.name}</span>
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--c-text-3)', marginBottom: 8, paddingLeft: 20 }}>{r.desc}</div>
-              <div style={{ paddingLeft: 20, fontSize: 12, color: 'var(--c-text-4)' }}>
-                <UserOutlined style={{ marginRight: 4 }} />
-                {r.users.length === 0 ? 'No users assigned' : `${r.users.length} user${r.users.length > 1 ? 's' : ''}`}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Permission matrix */}
-        <div className="section-card">
-          <div className="sc-header" style={{ borderBottom: '1px solid var(--c-border)' }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                <div style={{ width: 12, height: 12, borderRadius: '50%', background: selected.color }} />
-                <div className="sc-title">{selected.name}</div>
-              </div>
-              <div className="sc-subtitle">{selected.desc}</div>
-            </div>
-            <Button style={{ borderRadius: 8 }}>Edit Role</Button>
-          </div>
-
-          <div style={{ padding: '16px 24px' }}>
-            {selected.users.length > 0 && (
-              <div style={{ marginBottom: 20 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-text-2)', marginBottom: 10 }}>Assigned Users</div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {selected.users.map(u => (
-                    <Tag key={u} color="blue" style={{ borderRadius: 99, fontWeight: 600 }}>{u}</Tag>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-text-2)', marginBottom: 12 }}>Permission Matrix</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 0 }}>
-              {permSet.map((perm, i) => {
-                const enabled = selected.perms.includes(perm);
-                return (
-                  <div
-                    key={perm}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 16px',
-                      borderBottom: '1px solid var(--c-border)',
-                      borderRight: i % 2 === 0 ? '1px solid var(--c-border)' : 'none',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--c-text-1)' }}>{perm}</div>
+                <Card className="section-card" styles={{ body: { padding: 0 } }}>
+                  <Table
+                    dataSource={rolePermissions}
+                    columns={roleColumns}
+                    rowKey="id"
+                    loading={loading}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 10, showSizeChanger: false }}
+                  />
+                </Card>
+              </Space>
+            ),
+          },
+          {
+            key: 'users',
+            label: `User Overrides (${userOverrides.length})`,
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                <Card className="section-card">
+                  <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
+                    <Form<GrantUserForm>
+                      layout="vertical"
+                      className="rbac-form-grid"
+                      form={userGrantForm}
+                      onFinish={(values) => void onGrantUser(values)}
+                      initialValues={{ userId: selectedUserId, granted: 'true' }}
+                    >
+                      <div className="rbac-fields-grid rbac-fields-grid-user-unified">
+                        <Form.Item name="userId" label="Select user" rules={[{ required: true, message: 'User is required' }]}>
+                          <Select
+                            placeholder="Pick a user"
+                            onChange={setSelectedUserId}
+                            options={users.map((item) => ({
+                              value: item.id,
+                              label: `${item.firstName} ${item.lastName}`.trim() || item.email,
+                            }))}
+                          />
+                        </Form.Item>
+                        <Form.Item name="resource" label="Resource" rules={[{ required: true, message: 'Resource is required' }]}>
+                          <Select placeholder="Select resource" options={RESOURCES.map((r) => ({ label: r, value: r }))} />
+                        </Form.Item>
+                        <Form.Item name="action" label="Action" rules={[{ required: true, message: 'Action is required' }]}>
+                          <Select placeholder="Select action" options={ACTIONS.map((a) => ({ label: a, value: a }))} />
+                        </Form.Item>
+                        <Form.Item name="granted" label="Decision" rules={[{ required: true, message: 'Decision is required' }]}>
+                          <Select
+                            placeholder="Decision"
+                            options={[
+                              { label: 'Allow', value: 'true' },
+                              { label: 'Deny', value: 'false' },
+                            ]}
+                          />
+                        </Form.Item>
+                        <Form.Item name="expiresAt" label="Expires At">
+                          <Input placeholder="ISO date optional" />
+                        </Form.Item>
+                        <Form.Item className="rbac-submit-item" label=" ">
+                          <Button type="primary" htmlType="submit" disabled={!selectedUserId} block>Grant Override</Button>
+                        </Form.Item>
+                      </div>
+                    </Form>
+                  </ProtectedAction>
+                  {selectedUser && (
+                    <div style={{ marginTop: 8, color: 'var(--c-text-3)', fontSize: 12 }}>
+                      {selectedUser.email} · {selectedUser.role}
                     </div>
-                    <Switch size="small" checked={enabled} disabled />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
+                  )}
+                </Card>
+
+                <Card className="section-card" styles={{ body: { padding: 0 } }}>
+                  <Table
+                    dataSource={userOverrides}
+                    columns={userOverrideColumns}
+                    rowKey="id"
+                    loading={loading}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 10, showSizeChanger: false }}
+                  />
+                </Card>
+
+                <Divider style={{ margin: '8px 0' }} />
+
+                <Card className="section-card" styles={{ body: { padding: 0 } }}>
+                  <Table
+                    dataSource={effective}
+                    columns={effectiveColumns}
+                    rowKey={(row) => `${row.resource}:${row.action}:${row.source}:${String(row.granted)}`}
+                    loading={loading}
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ pageSize: 12, showSizeChanger: false }}
+                  />
+                </Card>
+              </Space>
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 };
 

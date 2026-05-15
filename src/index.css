@@ -499,10 +499,86 @@ body {
   justify-content: center;
   min-width: 32px;
 }
+.crm-action-trigger {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-text-3);
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.crm-action-trigger:hover,
+.crm-action-trigger:focus {
+  background: #f0f5ff !important;
+  color: #1d4ed8 !important;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+}
+.crm-action-trigger .anticon {
+  font-size: 18px;
+}
+.crm-action-menu.ant-dropdown .ant-dropdown-menu {
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--c-border);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06);
+  min-width: 180px;
+}
+.crm-action-menu .ant-dropdown-menu-item {
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--c-text-1);
+  transition: background 0.12s;
+}
+.crm-action-menu .ant-dropdown-menu-item:hover {
+  background: #f0f5ff;
+  color: #1d4ed8;
+}
+.crm-action-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-danger {
+  color: #dc2626;
+}
+.crm-action-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-danger:hover {
+  background: #fff1f1;
+  color: #dc2626;
+}
+.crm-action-menu .ant-dropdown-menu-item .anticon {
+  font-size: 14px;
+}
+.crm-action-menu .ant-dropdown-menu-item-divider {
+  margin: 4px 0;
+  background: var(--c-border);
+}
 
 .crm-drawer .ant-drawer-header {
   border-bottom: 1px solid var(--c-border);
   background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+}
+.crm-type-bar {
+  margin-bottom: 16px;
+}
+.crm-type-bar .ant-form-item-label > label {
+  font-weight: 600;
+}
+.crm-form-steps {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  background: #f8fbff;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+}
+.crm-step-nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-border);
+  margin-top: 8px;
 }
 .crm-form-section {
   border: 1px solid var(--c-border);
@@ -525,6 +601,217 @@ body {
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--c-text-3);
+}
+
+/* ─── RBAC ─────────────────────────────────────── */
+.rbac-page .ant-tabs-nav-wrap {
+  overflow-x: auto;
+}
+
+.rbac-page .rbac-form-inline {
+  width: 100%;
+}
+
+.rbac-page .rbac-form-inline .ant-form-item {
+  margin-bottom: 8px;
+}
+
+.rbac-page .rbac-form-grid {
+  width: 100%;
+}
+
+.rbac-page .rbac-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.rbac-page .rbac-fields-grid-user {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.rbac-page .rbac-fields-grid-user-unified {
+  grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr)) 1.1fr;
+}
+
+.rbac-page .rbac-fields-grid .ant-form-item {
+  margin-bottom: 0;
+}
+
+.rbac-page .rbac-submit-item .ant-form-item-label > label {
+  visibility: hidden;
+}
+
+.rbac-page .rbac-submit-item .ant-form-item-control {
+  display: flex;
+  align-items: flex-end;
+}
+
+@media (max-width: 1280px) {
+  .rbac-page .rbac-fields-grid-user {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rbac-page .rbac-fields-grid-user-unified {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .rbac-page .rbac-fields-grid,
+  .rbac-page .rbac-fields-grid-user {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rbac-page .rbac-fields-grid-user-unified {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ═══════════════════════════════════════════
+   CRM — Client Profile View (read-only)
+   ═══════════════════════════════════════════ */
+.crm-profile-view {
+  padding: 0;
+}
+
+.crm-profile-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+  background: linear-gradient(135deg, #f0f5ff 0%, #e8f4fd 100%);
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+
+.crm-profile-hero-avatar {
+  width: 58px;
+  height: 58px;
+  min-width: 58px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(29, 78, 216, 0.28);
+  letter-spacing: 0;
+}
+
+.crm-profile-hero-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.crm-profile-hero-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crm-profile-hero-meta {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 10px;
+}
+
+.crm-profile-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crm-profile-section {
+  background: #fff;
+  border: 1px solid #e8edf5;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.crm-profile-section-head {
+  padding: 10px 16px;
+  background: #f8fbff;
+  border-bottom: 1px solid #e8edf5;
+}
+
+.crm-profile-section-head h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e3a5f;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.crm-profile-section-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.crm-profile-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.crm-vf {
+  padding: 11px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  border-right: 1px solid #f1f5f9;
+}
+
+.crm-vf:nth-child(2n) {
+  border-right: none;
+}
+
+.crm-vf:last-child,
+.crm-vf:nth-last-child(2):not(.crm-vf-full) {
+  border-bottom: none;
+}
+
+.crm-vf-full {
+  grid-column: 1 / -1;
+  border-right: none;
+}
+
+.crm-vf-full:last-child {
+  border-bottom: none;
+}
+
+.crm-vf-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 3px;
+}
+
+.crm-vf-value {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1e293b;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.crm-vf-empty {
+  color: #cbd5e1;
+  font-style: italic;
+  font-weight: 400;
 }
 
 .crm-save-notice .ant-notification-notice-message {
@@ -580,6 +867,252 @@ body {
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--c-text-2);
+}
+
+/* ═══════════════════════════════════════════════════
+   CRM — Action Drawers (Workflow Controls & KYC)
+   ═══════════════════════════════════════════════════ */
+
+.crm-action-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.crm-action-drawer-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.crm-action-drawer-icon.workflow {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.crm-action-drawer-icon.kyc {
+  background: #f0fdf4;
+  color: #16a34a;
+}
+
+.crm-action-drawer-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: #64748b;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+}
+
+.crm-action-drawer-section {
+  background: #fff;
+  border: 1px solid #e8edf5;
+  border-radius: 10px;
+  padding: 14px 16px 6px;
+  margin-bottom: 14px;
+}
+
+.crm-action-drawer-section-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #64748b;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+/* KYC document row */
+.crm-kyc-doc-row {
+  background: #f8fbff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  padding: 12px 12px 4px;
+  margin-bottom: 10px;
+}
+
+.crm-kyc-doc-remove {
+  color: #dc2626;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+
+.crm-kyc-doc-remove:hover {
+  background: #fee2e2;
+}
+
+.crm-kyc-add-doc {
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  border-radius: 8px;
+  margin-top: 4px;
+}
+
+.crm-kyc-add-doc:hover {
+  background: #eff6ff !important;
+  border-color: #1d4ed8 !important;
+}
+
+/* ═══════════════════════════════════════════════════
+   CRM — Panel View (shared between Workflow & KYC)
+   ═══════════════════════════════════════════════════ */
+
+.crm-panel-view {
+  padding: 0;
+}
+
+.crm-panel-view-section {
+  background: #fff;
+  border: 1px solid #e8edf5;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.crm-panel-view-section-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #64748b;
+  padding: 9px 16px;
+  background: #f8fbff;
+  border-bottom: 1px solid #e8edf5;
+}
+
+.crm-panel-view-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* Reuse ViewField structure from profile view */
+.crm-panel-view-grid .crm-vf {
+  padding: 10px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  border-right: 1px solid #f1f5f9;
+}
+
+.crm-panel-view-grid .crm-vf:nth-child(2n) {
+  border-right: none;
+}
+
+.crm-panel-view-grid .crm-vf:last-child,
+.crm-panel-view-grid .crm-vf:nth-last-child(2):not(.crm-vf-full) {
+  border-bottom: none;
+}
+
+.crm-panel-list-item {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.crm-panel-list-item:last-child {
+  border-bottom: none;
+}
+
+.crm-panel-doc-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.crm-panel-doc-type {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e3a5f;
+  text-transform: capitalize;
+  flex: 1;
+}
+
+/* Sub-list labels inside Workflow edit form */
+.crm-sublist-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin: 12px 0 8px;
+}
+
+.crm-sublist-row {
+  background: #f8fbff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  padding: 10px 12px 2px;
+  margin-bottom: 8px;
+}
+
+/* KYC doc row header inside edit form */
+.crm-kyc-doc-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.crm-kyc-doc-row-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #3b82f6;
+}
+
+/* KYC status banner */
+.crm-kyc-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  border: 1px solid transparent;
+}
+
+.crm-kyc-status-banner-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.crm-kyc-status-banner-value {
+  font-size: 17px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.crm-kyc-status-banner-right {
+  margin-left: auto;
+}
+
+.crm-kyc-status-banner.crm-kyc-status-verified {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.crm-kyc-status-banner.crm-kyc-status-pending {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #fcd34d;
+  color: #713f12;
+}
+
+.crm-kyc-status-banner.crm-kyc-status-rejected {
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+  border-color: #fca5a5;
+  color: #7f1d1d;
 }
 
 /* ─── Sidebar overlay (mobile) ────────────────── */
@@ -713,6 +1246,38 @@ body {
   }
   .crm-drawer .ant-drawer-body {
     padding: 12px;
+  }
+
+  .rbac-page .rbac-form-inline {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .rbac-page .rbac-form-inline .ant-form-item {
+    margin-inline-end: 0;
+    width: 100%;
+  }
+
+  .rbac-page .rbac-form-inline .ant-select,
+  .rbac-page .rbac-form-inline .ant-input,
+  .rbac-page .rbac-form-inline .ant-input-password,
+  .rbac-page .rbac-form-inline .ant-btn {
+    width: 100% !important;
+  }
+
+  .rbac-page .rbac-fields-grid,
+  .rbac-page .rbac-fields-grid-user,
+  .rbac-page .rbac-fields-grid-user-unified {
+    grid-template-columns: 1fr;
+  }
+
+  .rbac-page .rbac-submit-item {
+    margin-top: 2px;
+  }
+
+  .rbac-page .rbac-submit-item .ant-form-item-label > label {
+    display: none;
   }
 
   /* ─── Claim timeline ─── */
