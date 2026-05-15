@@ -4,7 +4,7 @@ import {
   DashboardOutlined, TeamOutlined, SafetyCertificateOutlined,
   FileTextOutlined, CarOutlined, HomeOutlined, AlertOutlined,
   CreditCardOutlined, SettingOutlined, RightOutlined,
-  LogoutOutlined, UserOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
+  LogoutOutlined, UserOutlined, MenuFoldOutlined, MenuUnfoldOutlined, ApartmentOutlined, SwapOutlined,
 } from '@ant-design/icons';
 import { Avatar, Tooltip, Dropdown } from 'antd';
 import type { MenuProps } from 'antd';
@@ -69,6 +69,15 @@ const navConfig: NavSection[] = [
           { key: 'nm-quote', label: 'New NM Quote',    path: '/non-motor/quote' },
         ],
       },
+      {
+        key: 'intermediaries',
+        label: 'Intermediaries',
+        icon: <ApartmentOutlined />,
+        children: [
+          { key: 'intermediaries-directory', label: 'Directory', path: '/intermediaries' },
+          { key: 'intermediaries-transfer', label: 'Transfers', path: '/intermediaries/transfers' },
+        ],
+      },
     ],
   },
   {
@@ -85,6 +94,7 @@ const navConfig: NavSection[] = [
           { key: 'claims-track', label: 'Track Claims',  path: '/claims/track' },
         ],
       },
+      { key: 'transfers-audit', label: 'Transfer Audits', icon: <SwapOutlined />, path: '/intermediaries/transfers' },
       { key: 'payments', label: 'Payments',       icon: <CreditCardOutlined />, path: '/payments' },
       { key: 'rbac',     label: 'Access Control', icon: <SafetyCertificateOutlined />, path: '/rbac' },
     ],
@@ -108,7 +118,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
   const navigate  = useNavigate();
   const location  = useLocation();
   const { signOut, user, can } = useAuth();
-  const [openMenus, setOpenMenus] = useState<Set<string>>(new Set(['policies', 'claims']));
+  const [openMenus, setOpenMenus] = useState<Set<string>>(new Set(['policies', 'claims', 'intermediaries']));
 
   const isActive = (path?: string) => path ? location.pathname === path : false;
   const isChildActive = (children?: NavChild[]) =>
@@ -168,6 +178,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, mobileOpen = fal
               if (item.key === 'rbac' && !can('PERMISSIONS', 'READ')) return null;
               if (item.key === 'crm' && !can('CLIENTS', 'READ')) return null;
               if (item.key === 'users' && !can('USERS', 'READ')) return null;
+              if (item.key === 'intermediaries' && !can('INTERMEDIARIES', 'READ')) return null;
+              if (item.key === 'transfers-audit' && !(can('PORTFOLIO_TRANSFERS', 'READ') || can('PORTFOLIO_TRANSFERS', 'MANAGE'))) return null;
               return (
               <div key={item.key}>
                 {item.children ? (

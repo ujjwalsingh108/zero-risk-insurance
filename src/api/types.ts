@@ -12,12 +12,180 @@ export type Resource =
   | 'RISK_FACTORS'
   | 'DOCUMENT_TYPES'
   | 'COUNTRY_CODES'
-  | 'PERMISSIONS';
+  | 'PERMISSIONS'
+  | 'INTERMEDIARIES'
+  | 'COMMISSIONS'
+  | 'PORTFOLIO_TRANSFERS'
+  | 'REPORTS';
 
 export type Action = 'CREATE' | 'READ' | 'UPDATE' | 'DELETE' | 'MANAGE';
 
 export type PolicyStatus = 'ACTIVE' | 'EXPIRED' | 'CANCELLED' | 'PENDING';
 export type PolicyType = 'AUTO' | 'HOME' | 'LIFE' | 'HEALTH' | 'COMMERCIAL';
+
+export type IntermediaryType = 'BROKER' | 'AGENT';
+export type IntermediaryStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'PENDING_APPROVAL';
+export type InsuranceBusinessClass =
+  | 'MOTOR'
+  | 'FIRE'
+  | 'ENGINEERING'
+  | 'MARINE'
+  | 'HEALTH'
+  | 'TRAVEL'
+  | 'PROPERTY'
+  | 'COMMERCIAL';
+export type TransferScope = 'POLICY_ONLY' | 'CLIENT_AND_POLICY';
+
+export interface Intermediary {
+  id: string;
+  code: string;
+  type: IntermediaryType;
+  status: IntermediaryStatus;
+  legalName: string;
+  displayName: string;
+  fscNumber: string | null;
+  registrationNumber: string | null;
+  taxId: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  region: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  country: string | null;
+  userId?: string | null;
+  metadata?: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateIntermediaryPayload {
+  code: string;
+  type: IntermediaryType;
+  status: IntermediaryStatus;
+  legalName: string;
+  displayName: string;
+  fscNumber?: string;
+  registrationNumber?: string;
+  taxId?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  region?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  country?: string;
+  userId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export type UpdateIntermediaryPayload = Partial<CreateIntermediaryPayload>;
+
+export interface UpdateIntermediaryStatusPayload {
+  status: IntermediaryStatus;
+  reason?: string;
+}
+
+export interface IntermediaryLicense {
+  id: string;
+  intermediaryId: string;
+  documentName: string;
+  documentType: string;
+  fileUrl: string;
+  issueDate: string;
+  expiryDate: string;
+  isVerified: boolean;
+  createdAt: string;
+}
+
+export interface CreateIntermediaryLicensePayload {
+  documentName: string;
+  documentType: string;
+  fileUrl: string;
+  issueDate: string;
+  expiryDate: string;
+  isVerified: boolean;
+}
+
+export interface IntermediaryCommissionRate {
+  id: string;
+  intermediaryId: string;
+  businessClass: InsuranceBusinessClass;
+  commissionPercent: number;
+  effectiveDate: string;
+  isActive: boolean;
+  deactivatedReason?: string | null;
+  createdAt: string;
+}
+
+export interface CreateIntermediaryCommissionPayload {
+  businessClass: InsuranceBusinessClass;
+  commissionPercent: number;
+  effectiveDate: string;
+  deactivatedReason?: string;
+}
+
+export interface IntermediaryPortfolioSummary {
+  totalPolicies: number;
+  totalGwp: number;
+  totalExposure: number;
+  statusBreakdown: Array<{ status: PolicyStatus; count: number }>;
+}
+
+export interface IntermediaryPortfolioPolicy {
+  id: string;
+  policyNumber: string;
+  status: PolicyStatus;
+  premiumAmount: number | string;
+  coverageAmount: number | string;
+  holder: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+  };
+}
+
+export interface IntermediaryCommissionStatementRow {
+  policyId: string;
+  policyNumber: string;
+  businessClass: InsuranceBusinessClass;
+  premiumAmount: number;
+  commissionPercent: number;
+  estimatedCommission: number;
+  statementDate: string;
+}
+
+export interface IntermediaryCommissionStatement {
+  rows: IntermediaryCommissionStatementRow[];
+  totalEstimatedCommission: number;
+}
+
+export interface CreatePortfolioTransferPayload {
+  sourceIntermediaryId: string;
+  targetIntermediaryId: string;
+  transferScope: TransferScope;
+  policyIds: string[];
+  clientReferences?: Record<string, string>;
+  notes?: string;
+}
+
+export interface PortfolioTransferRecord {
+  id: string;
+  sourceIntermediaryId: string;
+  targetIntermediaryId: string;
+  transferScope: TransferScope;
+  policyIds: string[];
+  clientReferences?: Record<string, string>;
+  notes?: string;
+  createdAt: string;
+  createdById?: string;
+}
+
+export interface PortfolioTransferResponse {
+  transfer: PortfolioTransferRecord;
+  itemsTransferred: number;
+}
 
 export type ClientType = 'INDIVIDUAL' | 'CORPORATE';
 export type RiskRating = 'LOW' | 'MEDIUM' | 'HIGH';

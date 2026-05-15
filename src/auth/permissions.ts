@@ -12,6 +12,10 @@ export const RESOURCES = [
   'DOCUMENT_TYPES',
   'COUNTRY_CODES',
   'PERMISSIONS',
+  'INTERMEDIARIES',
+  'COMMISSIONS',
+  'PORTFOLIO_TRANSFERS',
+  'REPORTS',
 ] as const;
 
 export const ACTIONS = ['CREATE', 'READ', 'UPDATE', 'DELETE', 'MANAGE'] as const;
