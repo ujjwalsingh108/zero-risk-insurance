@@ -3,6 +3,7 @@ import { message } from 'antd';
 import { fetchUsers } from '../../api';
 import { ApiError } from '../../api/client';
 import {
+  bootstrapPermissions,
   fetchEffectiveUserPermissions,
   fetchPermissionCatalog,
   fetchRolePermissions,
@@ -64,6 +65,7 @@ export interface PermissionsAdminData {
   loading: boolean;
   error: string | null;
   refreshAll: () => Promise<void>;
+  runBootstrap: (bootstrapKey: string) => Promise<boolean>;
   grantRole: (values: GrantRoleInput) => Promise<boolean>;
   revokeRole: (permissionId: string) => Promise<boolean>;
   grantUser: (values: GrantUserInput) => Promise<boolean>;
@@ -242,6 +244,40 @@ export function usePermissionsAdminData(): PermissionsAdminData {
       void loadUserData(currentUserId, { force: true, silent: true });
     }
   }, [invalidateUserCache, loadBase, loadUserData, roleFilter]);
+
+  const runBootstrap = useCallback(async (bootstrapKey: string): Promise<boolean> => {
+    const trimmedKey = bootstrapKey.trim();
+    if (!trimmedKey) {
+      message.error('Bootstrap key is required');
+      return false;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const result = await bootstrapPermissions(trimmedKey);
+
+      cacheRef.current.catalog = undefined;
+      cacheRef.current.roles = {};
+      cacheRef.current.userEffective = {};
+
+      message.success(`${result.message} (${result.grantedCount} grants upserted)`);
+      await loadBase({ force: true, silent: true });
+
+      const currentUserId = selectedUserIdRef.current;
+      if (currentUserId) {
+        await loadUserData(currentUserId, { force: true, silent: true });
+      }
+
+      return true;
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Unable to run RBAC bootstrap');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, [loadBase, loadUserData]);
 
   const grantRole = useCallback(async (values: GrantRoleInput): Promise<boolean> => {
     const permission = catalog.find((item) => item.resource === values.resource && item.action === values.action);
@@ -428,6 +464,7 @@ export function usePermissionsAdminData(): PermissionsAdminData {
     loading,
     error,
     refreshAll,
+    runBootstrap,
     grantRole,
     revokeRole,
     grantUser,

@@ -104,13 +104,20 @@ This app includes a production-oriented authorization layer for a backend with J
 2. If refresh succeeds, the original request is retried once with the new access token.
 3. If refresh fails, local auth session is cleared and caller receives an auth error.
 
-### Effective Permission and Fallback Strategy
+### Effective Permission Strategy (Strict RBAC)
 
-At login/app bootstrap, the UI attempts `GET /permissions/users/:userId/effective`.
+At login/app bootstrap, the UI requests `GET /permissions/me/effective`.
 
-- If allowed: effective permissions are used directly (role + overrides already resolved by server).
-- If denied (`403`/`404`): the UI falls back to role-based defaults for UX only.
-- In all cases, backend remains authoritative. Any `403` response is surfaced in-page through existing error alerts/messages.
+
+- Effective permissions are treated as the single frontend source of truth.
+- No hardcoded role-default fallback is used in the UI.
+- If the endpoint is unavailable or returns `403`/`404`, the client keeps an empty permission lookup and route/action guards remain blocked.
+
+If ADMIN access is blocked in a fresh environment, recover via backend bootstrap:
+
+1. Set `RBAC_BOOTSTRAP_KEY` in backend env.
+2. Login as ADMIN.
+3. Call `POST /permissions/bootstrap` with `x-rbac-bootstrap-key`.
 
 ### Route and Action Guarding
 

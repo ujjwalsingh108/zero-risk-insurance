@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -7,6 +7,7 @@ import {
   Divider,
   Form,
   Input,
+  Modal,
   Row,
   Select,
   Space,
@@ -26,6 +27,7 @@ import type {
   UserPermissionOverride,
 } from '../../api/types';
 import ProtectedAction from '../../auth/ProtectedAction';
+import { useAuth } from '../../auth/AuthContext';
 import { ACTIONS, RESOURCES } from '../../auth/permissions';
 import { usePermissionsAdminData } from './usePermissionsAdminData';
 
@@ -48,6 +50,10 @@ type GrantUserForm = {
 const roleOptions: Role[] = ['ADMIN', 'AGENT', 'CUSTOMER'];
 
 const RBAC: React.FC = () => {
+  const { user } = useAuth();
+  const [bootstrapOpen, setBootstrapOpen] = useState(false);
+  const [bootstrapKey, setBootstrapKey] = useState('');
+
   const {
     catalog,
     rolePermissions,
@@ -62,6 +68,7 @@ const RBAC: React.FC = () => {
     loading,
     error,
     refreshAll,
+    runBootstrap,
     grantRole,
     revokeRole,
     grantUser,
@@ -97,6 +104,14 @@ const RBAC: React.FC = () => {
 
     if (success) {
       userGrantForm.resetFields(['resource', 'action', 'granted', 'expiresAt']);
+    }
+  };
+
+  const onRunBootstrap = async () => {
+    const success = await runBootstrap(bootstrapKey);
+    if (success) {
+      setBootstrapOpen(false);
+      setBootstrapKey('');
     }
   };
 
@@ -198,7 +213,7 @@ const RBAC: React.FC = () => {
   ];
 
   return (
-    <>
+    <div className="rbac-page">
       <div className="page-header-row">
         <div>
           <div className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -208,10 +223,43 @@ const RBAC: React.FC = () => {
             RBAC/ABAC control center with role grants, user overrides, and effective permission inspection
           </div>
         </div>
-        <Button icon={<ReloadOutlined />} onClick={() => void refreshAll()} loading={loading}>
-          Refresh
-        </Button>
+        <Space>
+          {user?.role === 'ADMIN' && (
+            <Button onClick={() => setBootstrapOpen(true)}>
+              Run Bootstrap
+            </Button>
+          )}
+          <Button icon={<ReloadOutlined />} onClick={() => void refreshAll()} loading={loading}>
+            Refresh
+          </Button>
+        </Space>
       </div>
+
+      <Modal
+        title="Run Strict RBAC Bootstrap"
+        open={bootstrapOpen}
+        onCancel={() => {
+          setBootstrapOpen(false);
+          setBootstrapKey('');
+        }}
+        onOk={() => void onRunBootstrap()}
+        okText="Run Bootstrap"
+        confirmLoading={loading}
+        okButtonProps={{ disabled: !bootstrapKey.trim() }}
+        destroyOnHidden
+      >
+        <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Text type="secondary">
+            Provide the one-time RBAC bootstrap key. It is sent only with this request and is not persisted.
+          </Text>
+          <Input.Password
+            value={bootstrapKey}
+            onChange={(event) => setBootstrapKey(event.target.value)}
+            placeholder="Enter x-rbac-bootstrap-key"
+            autoComplete="off"
+          />
+        </Space>
+      </Modal>
 
       {error && (
         <Alert
@@ -234,6 +282,7 @@ const RBAC: React.FC = () => {
                   dataSource={catalog}
                   loading={loading}
                   rowKey="id"
+                  scroll={{ x: 'max-content' }}
                   pagination={{ pageSize: 12, showSizeChanger: false }}
                   columns={[
                     {
@@ -273,24 +322,26 @@ const RBAC: React.FC = () => {
                     <Col xs={24} md={16}>
                       <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
                         <Form<GrantRoleForm>
-                          layout="inline"
+                          layout="vertical"
+                          className="rbac-form-grid"
                           form={roleGrantForm}
                           onFinish={(values) => void onGrantRole(values)}
                           initialValues={{ role: roleFilter }}
-                          style={{ gap: 8 }}
                         >
                           <Form.Item name="role" initialValue={roleFilter} hidden>
                             <Input />
                           </Form.Item>
-                          <Form.Item name="resource" rules={[{ required: true, message: 'Resource is required' }]}>
-                            <Select placeholder="Resource" style={{ width: 180 }} options={RESOURCES.map((r) => ({ label: r, value: r }))} />
-                          </Form.Item>
-                          <Form.Item name="action" rules={[{ required: true, message: 'Action is required' }]}>
-                            <Select placeholder="Action" style={{ width: 140 }} options={ACTIONS.map((a) => ({ label: a, value: a }))} />
-                          </Form.Item>
-                          <Form.Item>
-                            <Button type="primary" htmlType="submit">Grant Permission</Button>
-                          </Form.Item>
+                          <div className="rbac-fields-grid">
+                            <Form.Item name="resource" label="Resource" rules={[{ required: true, message: 'Resource is required' }]}>
+                              <Select placeholder="Select resource" options={RESOURCES.map((r) => ({ label: r, value: r }))} />
+                            </Form.Item>
+                            <Form.Item name="action" label="Action" rules={[{ required: true, message: 'Action is required' }]}>
+                              <Select placeholder="Select action" options={ACTIONS.map((a) => ({ label: a, value: a }))} />
+                            </Form.Item>
+                            <Form.Item className="rbac-submit-item" label=" ">
+                              <Button type="primary" htmlType="submit" block>Grant Permission</Button>
+                            </Form.Item>
+                          </div>
                         </Form>
                       </ProtectedAction>
                     </Col>
@@ -303,6 +354,7 @@ const RBAC: React.FC = () => {
                     columns={roleColumns}
                     rowKey="id"
                     loading={loading}
+                    scroll={{ x: 'max-content' }}
                     pagination={{ pageSize: 10, showSizeChanger: false }}
                   />
                 </Card>
@@ -315,63 +367,54 @@ const RBAC: React.FC = () => {
             children: (
               <Space direction="vertical" size={16} style={{ width: '100%' }}>
                 <Card className="section-card">
-                  <Row gutter={12} align="middle">
-                    <Col xs={24} md={8}>
-                      <Text strong>Select user</Text>
-                      <Select
-                        value={selectedUserId}
-                        onChange={setSelectedUserId}
-                        style={{ width: '100%', marginTop: 6 }}
-                        placeholder="Pick a user"
-                        options={users.map((item) => ({
-                          value: item.id,
-                          label: `${item.firstName} ${item.lastName}`.trim() || item.email,
-                        }))}
-                      />
-                      {selectedUser && (
-                        <div style={{ marginTop: 8, color: 'var(--c-text-3)', fontSize: 12 }}>
-                          {selectedUser.email} · {selectedUser.role}
-                        </div>
-                      )}
-                    </Col>
-                    <Col xs={24} md={16}>
-                      <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
-                        <Form<GrantUserForm>
-                          layout="inline"
-                          form={userGrantForm}
-                          onFinish={(values) => void onGrantUser(values)}
-                          initialValues={{ userId: selectedUserId, granted: 'true' }}
-                          style={{ gap: 8 }}
-                        >
-                          <Form.Item name="userId" initialValue={selectedUserId} hidden>
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name="resource" rules={[{ required: true, message: 'Resource is required' }]}>
-                            <Select placeholder="Resource" style={{ width: 160 }} options={RESOURCES.map((r) => ({ label: r, value: r }))} />
-                          </Form.Item>
-                          <Form.Item name="action" rules={[{ required: true, message: 'Action is required' }]}>
-                            <Select placeholder="Action" style={{ width: 140 }} options={ACTIONS.map((a) => ({ label: a, value: a }))} />
-                          </Form.Item>
-                          <Form.Item name="granted" rules={[{ required: true, message: 'Decision is required' }]}>
-                            <Select
-                              placeholder="Decision"
-                              style={{ width: 120 }}
-                              options={[
-                                { label: 'Allow', value: 'true' },
-                                { label: 'Deny', value: 'false' },
-                              ]}
-                            />
-                          </Form.Item>
-                          <Form.Item name="expiresAt">
-                            <Input placeholder="Expires at (ISO optional)" style={{ width: 200 }} />
-                          </Form.Item>
-                          <Form.Item>
-                            <Button type="primary" htmlType="submit" disabled={!selectedUserId}>Grant Override</Button>
-                          </Form.Item>
-                        </Form>
-                      </ProtectedAction>
-                    </Col>
-                  </Row>
+                  <ProtectedAction resource="PERMISSIONS" action="MANAGE" mode="disable">
+                    <Form<GrantUserForm>
+                      layout="vertical"
+                      className="rbac-form-grid"
+                      form={userGrantForm}
+                      onFinish={(values) => void onGrantUser(values)}
+                      initialValues={{ userId: selectedUserId, granted: 'true' }}
+                    >
+                      <div className="rbac-fields-grid rbac-fields-grid-user-unified">
+                        <Form.Item name="userId" label="Select user" rules={[{ required: true, message: 'User is required' }]}>
+                          <Select
+                            placeholder="Pick a user"
+                            onChange={setSelectedUserId}
+                            options={users.map((item) => ({
+                              value: item.id,
+                              label: `${item.firstName} ${item.lastName}`.trim() || item.email,
+                            }))}
+                          />
+                        </Form.Item>
+                        <Form.Item name="resource" label="Resource" rules={[{ required: true, message: 'Resource is required' }]}>
+                          <Select placeholder="Select resource" options={RESOURCES.map((r) => ({ label: r, value: r }))} />
+                        </Form.Item>
+                        <Form.Item name="action" label="Action" rules={[{ required: true, message: 'Action is required' }]}>
+                          <Select placeholder="Select action" options={ACTIONS.map((a) => ({ label: a, value: a }))} />
+                        </Form.Item>
+                        <Form.Item name="granted" label="Decision" rules={[{ required: true, message: 'Decision is required' }]}>
+                          <Select
+                            placeholder="Decision"
+                            options={[
+                              { label: 'Allow', value: 'true' },
+                              { label: 'Deny', value: 'false' },
+                            ]}
+                          />
+                        </Form.Item>
+                        <Form.Item name="expiresAt" label="Expires At">
+                          <Input placeholder="ISO date optional" />
+                        </Form.Item>
+                        <Form.Item className="rbac-submit-item" label=" ">
+                          <Button type="primary" htmlType="submit" disabled={!selectedUserId} block>Grant Override</Button>
+                        </Form.Item>
+                      </div>
+                    </Form>
+                  </ProtectedAction>
+                  {selectedUser && (
+                    <div style={{ marginTop: 8, color: 'var(--c-text-3)', fontSize: 12 }}>
+                      {selectedUser.email} · {selectedUser.role}
+                    </div>
+                  )}
                 </Card>
 
                 <Card className="section-card" styles={{ body: { padding: 0 } }}>
@@ -380,6 +423,7 @@ const RBAC: React.FC = () => {
                     columns={userOverrideColumns}
                     rowKey="id"
                     loading={loading}
+                    scroll={{ x: 'max-content' }}
                     pagination={{ pageSize: 10, showSizeChanger: false }}
                   />
                 </Card>
@@ -392,6 +436,7 @@ const RBAC: React.FC = () => {
                     columns={effectiveColumns}
                     rowKey={(row) => `${row.resource}:${row.action}:${row.source}:${String(row.granted)}`}
                     loading={loading}
+                    scroll={{ x: 'max-content' }}
                     pagination={{ pageSize: 12, showSizeChanger: false }}
                   />
                 </Card>
@@ -400,7 +445,7 @@ const RBAC: React.FC = () => {
           },
         ]}
       />
-    </>
+    </div>
   );
 };
 

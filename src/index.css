@@ -603,6 +603,72 @@ body {
   color: var(--c-text-3);
 }
 
+/* ─── RBAC ─────────────────────────────────────── */
+.rbac-page .ant-tabs-nav-wrap {
+  overflow-x: auto;
+}
+
+.rbac-page .rbac-form-inline {
+  width: 100%;
+}
+
+.rbac-page .rbac-form-inline .ant-form-item {
+  margin-bottom: 8px;
+}
+
+.rbac-page .rbac-form-grid {
+  width: 100%;
+}
+
+.rbac-page .rbac-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.rbac-page .rbac-fields-grid-user {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.rbac-page .rbac-fields-grid-user-unified {
+  grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr)) 1.1fr;
+}
+
+.rbac-page .rbac-fields-grid .ant-form-item {
+  margin-bottom: 0;
+}
+
+.rbac-page .rbac-submit-item .ant-form-item-label > label {
+  visibility: hidden;
+}
+
+.rbac-page .rbac-submit-item .ant-form-item-control {
+  display: flex;
+  align-items: flex-end;
+}
+
+@media (max-width: 1280px) {
+  .rbac-page .rbac-fields-grid-user {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rbac-page .rbac-fields-grid-user-unified {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .rbac-page .rbac-fields-grid,
+  .rbac-page .rbac-fields-grid-user {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rbac-page .rbac-fields-grid-user-unified {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ═══════════════════════════════════════════
    CRM — Client Profile View (read-only)
    ═══════════════════════════════════════════ */
@@ -1180,6 +1246,38 @@ body {
   }
   .crm-drawer .ant-drawer-body {
     padding: 12px;
+  }
+
+  .rbac-page .rbac-form-inline {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .rbac-page .rbac-form-inline .ant-form-item {
+    margin-inline-end: 0;
+    width: 100%;
+  }
+
+  .rbac-page .rbac-form-inline .ant-select,
+  .rbac-page .rbac-form-inline .ant-input,
+  .rbac-page .rbac-form-inline .ant-input-password,
+  .rbac-page .rbac-form-inline .ant-btn {
+    width: 100% !important;
+  }
+
+  .rbac-page .rbac-fields-grid,
+  .rbac-page .rbac-fields-grid-user,
+  .rbac-page .rbac-fields-grid-user-unified {
+    grid-template-columns: 1fr;
+  }
+
+  .rbac-page .rbac-submit-item {
+    margin-top: 2px;
+  }
+
+  .rbac-page .rbac-submit-item .ant-form-item-label > label {
+    display: none;
   }
 
   /* ─── Claim timeline ─── */

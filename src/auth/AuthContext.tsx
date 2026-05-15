@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { message } from 'antd';
 import { ApiError } from '../api/client';
 import { fetchMe, login as loginApi, logout as logoutApi } from '../api/auth';
-import { fetchEffectiveUserPermissions } from '../api/permissions';
+import { fetchCurrentUserEffectivePermissions } from '../api/permissions';
 import type { Action, EffectivePermissionItem, Resource, User } from '../api/types';
 import { getStoredSession, onStoredSessionChanged, setStoredSession } from './storage';
 import {
@@ -11,7 +11,6 @@ import {
   hasAnyFromLookup,
   type PermissionLookup,
   type PermissionRequirement,
-  roleFallbackLookup,
   toLookupFromEffective,
 } from './permissions';
 
@@ -21,7 +20,7 @@ interface AuthContextValue {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  permissionsSource: 'effective' | 'role-fallback' | 'none';
+  permissionsSource: 'effective' | 'none';
   can: (resource: Resource, action: Action) => boolean;
   canManage: (resource: Resource) => boolean;
   hasAny: (list: PermissionRequirement[]) => boolean;
@@ -35,13 +34,13 @@ const emptyLookup: PermissionLookup = { allow: new Set(), deny: new Set() };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-async function resolvePermissions(user: User): Promise<{
+async function resolvePermissions(): Promise<{
   lookup: PermissionLookup;
-  source: 'effective' | 'role-fallback';
+  source: 'effective' | 'none';
   effectivePermissions: EffectivePermissionItem[];
 }> {
   try {
-    const effective = await fetchEffectiveUserPermissions(user.id);
+    const effective = await fetchCurrentUserEffectivePermissions();
     return {
       lookup: toLookupFromEffective(effective.effectivePermissions),
       source: 'effective',
@@ -50,8 +49,8 @@ async function resolvePermissions(user: User): Promise<{
   } catch (error) {
     if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
       return {
-        lookup: roleFallbackLookup(user.role),
-        source: 'role-fallback',
+        lookup: emptyLookup,
+        source: 'none',
         effectivePermissions: [],
       };
     }
@@ -66,7 +65,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [permissionsLookup, setPermissionsLookup] = useState<PermissionLookup>(emptyLookup);
-  const [permissionsSource, setPermissionsSource] = useState<'effective' | 'role-fallback' | 'none'>('none');
+  const [permissionsSource, setPermissionsSource] = useState<'effective' | 'none'>('none');
   const [effectivePermissions, setEffectivePermissions] = useState<EffectivePermissionItem[]>([]);
 
   const syncFromStorage = () => {
@@ -109,7 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (!cancelled) {
           setUser(me);
-          const resolved = await resolvePermissions(me);
+          const resolved = await resolvePermissions();
           if (cancelled) return;
           setPermissionsLookup(resolved.lookup);
           setPermissionsSource(resolved.source);
@@ -143,7 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRefreshToken(response.refreshToken);
     setUser(response.user);
 
-    const resolved = await resolvePermissions(response.user);
+    const resolved = await resolvePermissions();
     setPermissionsLookup(resolved.lookup);
     setPermissionsSource(resolved.source);
     setEffectivePermissions(resolved.effectivePermissions);
@@ -163,7 +162,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return;
 
     try {
-      const resolved = await resolvePermissions(user);
+      const resolved = await resolvePermissions();
       setPermissionsLookup(resolved.lookup);
       setPermissionsSource(resolved.source);
       setEffectivePermissions(resolved.effectivePermissions);

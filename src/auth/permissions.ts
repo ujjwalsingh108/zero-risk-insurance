@@ -1,4 +1,4 @@
-import type { Action, EffectivePermissionItem, Resource, Role } from '../api/types';
+import type { Action, EffectivePermissionItem, Resource } from '../api/types';
 
 export const RESOURCES = [
   'USERS',
@@ -80,38 +80,5 @@ export function toLookupFromEffective(items: EffectivePermissionItem[]): Permiss
       action: item.action,
       granted: item.granted,
     })),
-  );
-}
-
-const roleDefaults: Record<Role, PermissionRequirement[]> = {
-  ADMIN: RESOURCES.map((resource) => ({ resource, action: 'MANAGE' })),
-  AGENT: [
-    { resource: 'CLIENTS', action: 'CREATE' },
-    { resource: 'CLIENTS', action: 'READ' },
-    { resource: 'CLIENTS', action: 'UPDATE' },
-    { resource: 'CLIENT_KYC', action: 'CREATE' },
-    { resource: 'CLIENT_KYC', action: 'READ' },
-    { resource: 'CLIENT_KYC', action: 'UPDATE' },
-    { resource: 'CLIENT_DOCUMENTS', action: 'CREATE' },
-    { resource: 'CLIENT_DOCUMENTS', action: 'READ' },
-    { resource: 'CLIENT_DOCUMENTS', action: 'UPDATE' },
-    { resource: 'CLIENT_WORKFLOW', action: 'UPDATE' },
-    { resource: 'POLICIES', action: 'CREATE' },
-    { resource: 'POLICIES', action: 'READ' },
-    { resource: 'POLICIES', action: 'UPDATE' },
-    { resource: 'RISK_FACTORS', action: 'READ' },
-    { resource: 'DOCUMENT_TYPES', action: 'READ' },
-    { resource: 'COUNTRY_CODES', action: 'READ' },
-  ],
-  CUSTOMER: [
-    { resource: 'POLICIES', action: 'READ' },
-    { resource: 'CLIENT_DOCUMENTS', action: 'READ' },
-    { resource: 'COUNTRY_CODES', action: 'READ' },
-  ],
-};
-
-export function roleFallbackLookup(role: Role): PermissionLookup {
-  return buildPermissionLookup(
-    roleDefaults[role].map((item) => ({ ...item, granted: true })),
   );
 }

@@ -95,6 +95,12 @@ export interface EffectivePermissionsResponse {
   effectivePermissions: EffectivePermissionItem[];
 }
 
+export interface BootstrapPermissionsResponse {
+  message: string;
+  grantedCount: number;
+  roles: Role[];
+}
+
 export interface CountryCode {
   id: string;
   label: string;

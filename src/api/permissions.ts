@@ -1,6 +1,7 @@
 import { apiRequest, makeQuery } from './client';
 import type {
   Action,
+  BootstrapPermissionsResponse,
   EffectivePermissionsResponse,
   Permission,
   Resource,
@@ -51,6 +52,22 @@ export async function fetchUserPermissionOverrides(userId: string): Promise<User
 
 export async function fetchEffectiveUserPermissions(userId: string): Promise<EffectivePermissionsResponse> {
   return apiRequest<EffectivePermissionsResponse>(`/permissions/users/${userId}/effective`);
+}
+
+export async function fetchCurrentUserEffectivePermissions(): Promise<EffectivePermissionsResponse> {
+  return apiRequest<EffectivePermissionsResponse>('/permissions/me/effective');
+}
+
+export async function bootstrapPermissions(bootstrapKey: string): Promise<BootstrapPermissionsResponse> {
+  return apiRequest<BootstrapPermissionsResponse>(
+    '/permissions/bootstrap',
+    {
+      method: 'POST',
+      headers: {
+        'x-rbac-bootstrap-key': bootstrapKey,
+      },
+    },
+  );
 }
 
 export async function grantUserPermissionOverride(payload: {
