@@ -19,6 +19,7 @@ import PaymentDashboard from '../pages/payments/PaymentDashboard';
 import Settings from '../pages/settings/Settings';
 import CRM from '../pages/crm/CRM';
 import RBAC from '../pages/rbac/RBAC';
+import IntermediariesModule from '../pages/intermediaries/IntermediariesModule';
 import Forbidden from '../pages/auth/Forbidden';
 import ProtectedRoute from '../auth/ProtectedRoute';
 
@@ -96,6 +97,22 @@ const AppRouter: React.FC = () => (
         element={(
           <ProtectedRoute resource="PERMISSIONS" action="READ">
             <RBAC />
+          </ProtectedRoute>
+        )}
+      />
+      <Route
+        path="/intermediaries"
+        element={(
+          <ProtectedRoute resource="INTERMEDIARIES" action="READ">
+            <IntermediariesModule />
+          </ProtectedRoute>
+        )}
+      />
+      <Route
+        path="/intermediaries/transfers"
+        element={(
+          <ProtectedRoute resource="PORTFOLIO_TRANSFERS" action="READ">
+            <IntermediariesModule defaultTab="transfers" />
           </ProtectedRoute>
         )}
       />

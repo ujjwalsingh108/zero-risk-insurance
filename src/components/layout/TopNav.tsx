@@ -23,6 +23,8 @@ const breadcrumbMap: Record<string, string[]> = {
   '/claims/file':  ['Operations', 'Claims', 'File a Claim'],
   '/claims/track': ['Operations', 'Claims', 'Track Claims'],
   '/payments':     ['Operations', 'Payments'],
+  '/intermediaries': ['Distribution', 'Intermediaries'],
+  '/intermediaries/transfers': ['Distribution', 'Intermediaries', 'Transfers'],
   '/rbac':         ['Account', 'Access Control'],
   '/settings':     ['Account', 'Settings'],
 };
