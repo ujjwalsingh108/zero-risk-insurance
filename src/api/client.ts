@@ -1,7 +1,9 @@
 import type { AuthResponse } from './types';
 import { clearStoredSession, getAccessToken, getRefreshToken, setStoredSession } from '../auth/storage';
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+const env = import.meta.env as ImportMetaEnv & { REACT_APP_API_URL?: string };
+
+export const API_BASE_URL = env.VITE_API_BASE_URL ?? env.REACT_APP_API_URL ?? 'http://localhost:3000/api/v1';
 
 export interface GlobalApiError {
   statusCode: number;

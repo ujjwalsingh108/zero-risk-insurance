@@ -78,7 +78,8 @@ This app includes a production-oriented authorization layer for a backend with J
 
 ### API Base and Auth Header
 
-- Base URL: `http://localhost:3000/api/v1` (override with `VITE_API_BASE_URL`)
+- Base URL: `https://api.insurewise.sbs/api/v1` from `.env`
+- Supported env keys: `VITE_API_BASE_URL` (preferred) and `REACT_APP_API_URL` (fallback)
 - Auth header: `Authorization: Bearer <accessToken>`
 
 ### Implemented Modules
