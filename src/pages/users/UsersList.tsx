@@ -357,7 +357,7 @@ const UsersList: React.FC = () => {
 
       <div className="table-card">
         <div className="users-toolbar">
-          <Input.Search
+          <Input
             allowClear
             placeholder="Search by name or email"
             value={search}
