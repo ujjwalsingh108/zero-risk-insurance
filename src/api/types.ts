@@ -197,6 +197,7 @@ export type DocumentReviewStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export interface User {
   id: string;
   email: string;
+  phone: string | null;
   firstName: string;
   lastName: string;
   role: UserRole;
@@ -204,6 +205,17 @@ export interface User {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface CreateUserPayload {
+  email: string;
+  phone?: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  role?: UserRole;
+}
+
+export type UpdateUserPayload = Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'role' | 'isActive'>>;
 
 export interface AuthResponse {
   accessToken: string;

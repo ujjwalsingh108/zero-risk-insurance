@@ -29,11 +29,17 @@ import type {
   UpdateDocumentAlertPayload,
   UpdateDocumentTypePayload,
   UpdateRiskFactorPayload,
-  User,
   VerifyOtpPayload,
   WorkflowPayload,
 } from './types';
 import { apiRequest, makeQuery } from './client';
+export {
+  createUser,
+  deactivateUser,
+  fetchUsers,
+  restoreUser,
+  updateUser,
+} from './users';
 export { ApiError } from './client';
 export { clearAuthSession, getAccessToken, login, register, setAuthSession } from './auth';
 
@@ -68,10 +74,6 @@ export async function verifyOtp(payload: VerifyOtpPayload): Promise<{ message: s
     },
     false,
   );
-}
-
-export async function fetchUsers(): Promise<User[]> {
-  return request<User[]>('/users');
 }
 
 export async function fetchPolicies(status?: PolicyStatus): Promise<Policy[]> {
