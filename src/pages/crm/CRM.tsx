@@ -2098,13 +2098,14 @@ const CRM: React.FC = () => {
           drawerMode !== 'view' ? (
             <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
           ) : activeClient ? (
-            <Button
-              type="primary"
-              icon={<EditOutlined />}
-              onClick={() => { void openClientDrawer(activeClient, 'edit'); }}
-            >
-              Edit Profile
-            </Button>
+            // <Button
+            //   type="primary"
+            //   icon={<EditOutlined />}
+            //   onClick={() => { void openClientDrawer(activeClient, 'edit'); }}
+            // >
+            //   Edit Profile
+            // </Button>
+            undefined
           ) : undefined
         }
       >
