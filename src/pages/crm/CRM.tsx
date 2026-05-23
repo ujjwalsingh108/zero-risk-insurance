@@ -47,28 +47,24 @@ import { useNavigate } from 'react-router-dom';
 import {
   ApiError,
   createClient,
-  createClientDocument,
-  createDocumentAlert,
   createKycAction,
   fetchClientById,
   fetchClientDocuments,
   fetchClientKycRecords,
   fetchClients,
   updateClient,
-  updateClientDocument,
+  updateClientKycRecord,
   updateClientWorkflow,
-  updateDocumentAlert,
 } from '../../api';
 import type {
   Client,
   ClientDocument,
   ClientKycRecord,
   ClientStatus,
-  CreateClientDocumentPayload,
   CreateClientPayload,
-  CreateDocumentAlertPayload,
   KycActionPayload,
   RiskRating,
+  UpdateClientPayload,
   WorkflowPayload,
 } from '../../api/types';
 import { InlineForbidden } from '../../auth/ProtectedRoute';
@@ -221,6 +217,8 @@ interface KycFormValues {
   status: 'PENDING' | 'VERIFIED' | 'REJECTED';
   riskFlag: 'NORMAL' | 'SUSPICIOUS';
   remarks: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
   documents: KycDocumentRow[];
 }
 
@@ -374,10 +372,49 @@ const isoDateRule = (label: string): Rule => ({
   },
 });
 
-const prettyDate = (value: string) => {
+const prettyDate = (value: unknown): string => {
+  if (typeof value !== 'string' && typeof value !== 'number' && !(value instanceof Date)) {
+    return 'N/A';
+  }
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) {
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : 'N/A';
+  }
+
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatDisplayValue = (value: unknown): string | number => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string' || typeof value === 'number') return value;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (value instanceof Date) return prettyDate(value);
+
+  if (Array.isArray(value)) {
+    const normalized = value
+      .map((item) => (typeof item === 'string' || typeof item === 'number' ? String(item) : ''))
+      .filter(Boolean);
+    return normalized.length ? normalized.join(', ') : '—';
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '—';
+  }
+};
+
+const toSafeDocumentList = (value: unknown): ClientDocument[] => {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is ClientDocument => typeof item === 'object' && item !== null);
+};
+
+const toSafeAlertList = (value: unknown): Array<{ id?: string; alertType?: string; alertDate?: string; isResolved?: boolean }> => {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is { id?: string; alertType?: string; alertDate?: string; isResolved?: boolean } => (
+    typeof item === 'object' && item !== null
+  ));
 };
 
 const optionalText = (value?: string | null): string | undefined => {
@@ -440,6 +477,15 @@ const normalizeSaveErrorMessages = (error: unknown): string[] => {
 const readStringField = (value: unknown): string => (typeof value === 'string' ? value : '');
 const readNumberField = (value: unknown): number => (typeof value === 'number' ? value : 0);
 const readBooleanField = (value: unknown): boolean => (typeof value === 'boolean' ? value : false);
+const toIsoStringOrUndefined = (value?: string): string | undefined => {
+  const normalized = value?.trim();
+  if (!normalized) return undefined;
+
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+
+  return parsed.toISOString();
+};
 
 const toCRMClient = (client: Client): CRMClient => {
   const firstName = client.individualDetails?.firstName?.trim() ?? client.firstName?.trim() ?? '';
@@ -583,14 +629,54 @@ const FormSection: React.FC<{ title: string; subtitle: string; children: React.R
   </section>
 );
 
-const ViewField: React.FC<{ label: string; value?: string | number | null; full?: boolean }> = ({ label, value, full }) => (
-  <div className={`crm-vf${full ? ' crm-vf-full' : ''}`}>
-    <span className="crm-vf-label">{label}</span>
-    <span className={`crm-vf-value${!value && value !== 0 ? ' crm-vf-empty' : ''}`}>
-      {value || value === 0 ? value : '—'}
-    </span>
-  </div>
-);
+const ViewField: React.FC<{ label: string; value?: unknown; full?: boolean }> = ({ label, value, full }) => {
+  const displayValue = formatDisplayValue(value);
+  const isEmpty = displayValue === '—';
+
+  return (
+    <div className={`crm-vf${full ? ' crm-vf-full' : ''}`}>
+      <span className="crm-vf-label">{label}</span>
+      <span className={`crm-vf-value${isEmpty ? ' crm-vf-empty' : ''}`}>{displayValue}</span>
+    </div>
+  );
+};
+
+class TabErrorBoundary extends React.Component<
+  { tabLabel: string; children: React.ReactNode },
+  { hasError: boolean; message?: string }
+> {
+  constructor(props: { tabLabel: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: undefined };
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : 'Unexpected rendering error',
+    };
+  }
+
+  componentDidCatch(error: unknown) {
+    // Keep UI stable and log details for debugging without blanking the drawer.
+    console.error('CRM tab render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Alert
+          type="error"
+          showIcon
+          message={`${this.props.tabLabel} view failed to render`}
+          description={this.state.message || 'Please refresh and try again.'}
+        />
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 const ProfileSection: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
   <div className="crm-profile-section">
@@ -599,6 +685,121 @@ const ProfileSection: React.FC<{ title: string; subtitle: string; children: Reac
       <p>{subtitle}</p>
     </div>
     <div className="crm-profile-grid">{children}</div>
+  </div>
+);
+
+const WorkflowReadOnlyView: React.FC<{ values: ClientFormValues; activeClient: CRMClient }> = ({ values, activeClient }) => (
+  <div className="crm-profile-view">
+    <ProfileSection title="Account Status" subtitle="Current lifecycle, source, and assignment metadata">
+      <ViewField label="Client Status" value={activeClient.status} />
+      <ViewField label="Acquisition Source" value={values.source} />
+      <ViewField label="Organization ID" value={values.organizationId} />
+      <ViewField label="Assigned Agent ID" value={values.assignedAgentId} />
+    </ProfileSection>
+
+    <ProfileSection title="Risk Profile" subtitle="Current risk posture for underwriting and monitoring">
+      <ViewField label="Risk Level" value={values.riskLevel} />
+      <ViewField label="Risk Score" value={typeof values.riskScore === 'number' ? values.riskScore : undefined} />
+      <ViewField label="Risk Factor ID" value={values.riskFactorId} />
+      <ViewField label="Risk Factor Value" value={values.riskFactorValue} />
+      <ViewField label="Risk Factor Score" value={values.riskFactorScore} />
+    </ProfileSection>
+  </div>
+);
+
+const KycReadOnlyView: React.FC<{ values: ClientFormValues; documents: ClientDocument[] }> = ({ values, documents }) => {
+  const safeDocuments = toSafeDocumentList(documents);
+  const kycDocuments = safeDocuments.filter((doc) => (doc?.category ?? '').toUpperCase() === 'KYC');
+
+  return (
+    <div className="crm-profile-view">
+      <ProfileSection title="KYC Decision" subtitle="Latest KYC status, flags, and reviewer context">
+        <ViewField label="Status" value={values.kycStatus} />
+        <ViewField label="Risk Flag" value={values.kycRiskFlag} />
+        <ViewField label="Remarks" value={values.kycRemarks} full />
+      </ProfileSection>
+
+      <ProfileSection title="Supporting KYC Documents" subtitle="Documents currently associated with KYC verification">
+        {kycDocuments.length === 0 ? (
+          <ViewField label="Documents" value="No KYC documents available" full />
+        ) : (
+          <div className="crm-vf crm-vf-full">
+            <span className="crm-vf-label">Documents</span>
+            <div className="crm-related-doc-list">
+              {kycDocuments.map((doc) => (
+                <Card
+                  key={doc.id ?? `${doc.fileUrl}-${doc.documentType}`}
+                  size="small"
+                  className="crm-related-doc-card"
+                  title={doc.documentType || 'Document'}
+                >
+                  <Space direction="vertical" size={4}>
+                    <span><strong>Status:</strong> {doc.status || 'PENDING'}</span>
+                    <span><strong>Category:</strong> {doc.category || 'KYC'}</span>
+                    <span><strong>File Name:</strong> {doc.fileName || 'N/A'}</span>
+                    <span><strong>URL:</strong> {doc.fileUrl || 'N/A'}</span>
+                  </Space>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+      </ProfileSection>
+    </div>
+  );
+};
+
+const DocumentsAlertsReadOnlyView: React.FC<{ documents: ClientDocument[] }> = ({ documents }) => (
+  <div className="crm-profile-view">
+    <ProfileSection title="Documents Register" subtitle="All submitted documents linked to this client profile">
+      <div className="crm-vf crm-vf-full">
+        <span className="crm-vf-label">Documents</span>
+        {toSafeDocumentList(documents).length === 0 ? (
+          <Empty description="No documents found for this client" />
+        ) : (
+          <div className="crm-related-doc-list">
+            {toSafeDocumentList(documents).map((doc) => (
+              <Card
+                key={doc.id ?? `${doc.fileUrl}-${doc.documentType}`}
+                size="small"
+                className="crm-related-doc-card"
+                title={formatDisplayValue(doc.documentType) || 'Document'}
+              >
+                <Space direction="vertical" size={4}>
+                  <span><strong>Status:</strong> {formatDisplayValue(doc.status || 'PENDING')}</span>
+                  <span><strong>Category:</strong> {formatDisplayValue(doc.category || 'N/A')}</span>
+                  <span><strong>File Name:</strong> {formatDisplayValue(doc.fileName || 'N/A')}</span>
+                  <span><strong>MIME Type:</strong> {formatDisplayValue(doc.mimeType || 'N/A')}</span>
+                  <span><strong>File Size:</strong> {formatDisplayValue(doc.fileSize ?? 'N/A')}</span>
+                  <span><strong>Issue Date:</strong> {doc.issueDate ? prettyDate(doc.issueDate) : 'N/A'}</span>
+                  <span><strong>Expiry Date:</strong> {doc.expiryDate ? prettyDate(doc.expiryDate) : 'N/A'}</span>
+                  <span><strong>Uploaded By:</strong> {formatDisplayValue(doc.uploadedBy || 'N/A')}</span>
+                  <span><strong>URL:</strong> {formatDisplayValue(doc.fileUrl || 'N/A')}</span>
+                </Space>
+
+                {toSafeAlertList(doc.alerts).length > 0 && (
+                  <div className="crm-related-alert-list" style={{ marginTop: 12 }}>
+                    {toSafeAlertList(doc.alerts).map((alert) => (
+                      <div key={`${doc.id}-${alert.alertType}-${alert.alertDate}`} className="crm-related-alert-item">
+                        <span>
+                          {formatDisplayValue(alert.alertType || 'Alert')}
+                          {' '}
+                          ({alert.alertDate ? prettyDate(alert.alertDate) : 'No date'})
+                          {' '}
+                          -
+                          {' '}
+                          {alert.isResolved ? 'Resolved' : 'Open'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </ProfileSection>
   </div>
 );
 
@@ -764,16 +965,13 @@ const CRM: React.FC = () => {
   const [kycClient, setKycClient] = useState<CRMClient | null>(null);
   const [kycLastRecord, setKycLastRecord] = useState<ClientKycRecord | null>(null);
   const [kycLastValues, setKycLastValues] = useState<KycFormValues | null>(null);
+  const [kycEditExisting, setKycEditExisting] = useState(false);
   const [savingKyc, setSavingKyc] = useState(false);
   const [loadingKyc, setLoadingKyc] = useState(false);
   const [kycForm] = Form.useForm<KycFormValues>();
   const [statusBusyClientId, setStatusBusyClientId] = useState<string | null>(null);
   const [detailActiveTab, setDetailActiveTab] = useState('overview');
   const [clientDocuments, setClientDocuments] = useState<ClientDocument[]>([]);
-  const [documentsLoading, setDocumentsLoading] = useState(false);
-  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
-  const [documentForm] = Form.useForm<CreateClientDocumentPayload>();
-  const [alertForm] = Form.useForm<CreateDocumentAlertPayload>();
 
   const applySearchFilter = (value: string) => {
     setSearch(value);
@@ -869,7 +1067,7 @@ const CRM: React.FC = () => {
   });
 
   const updateClientMutation = useMutation({
-    mutationFn: ({ clientId, payload }: { clientId: string; payload: CreateClientPayload }) => updateClient(clientId, payload),
+    mutationFn: ({ clientId, payload }: { clientId: string; payload: UpdateClientPayload }) => updateClient(clientId, payload),
   });
 
   const workflowMutation = useMutation({
@@ -878,36 +1076,6 @@ const CRM: React.FC = () => {
 
   const kycMutation = useMutation({
     mutationFn: ({ clientId, payload }: { clientId: string; payload: KycActionPayload }) => createKycAction(clientId, payload),
-  });
-
-  const createDocumentMutation = useMutation({
-    mutationFn: ({ clientId, payload }: { clientId: string; payload: CreateClientDocumentPayload }) => createClientDocument(clientId, payload),
-  });
-
-  const updateDocumentMutation = useMutation({
-    mutationFn: ({ clientId, documentId, payload }: { clientId: string; documentId: string; payload: CreateClientDocumentPayload }) => (
-      updateClientDocument(clientId, documentId, payload)
-    ),
-  });
-
-  const createAlertMutation = useMutation({
-    mutationFn: ({ clientId, documentId, payload }: { clientId: string; documentId: string; payload: CreateDocumentAlertPayload }) => (
-      createDocumentAlert(clientId, documentId, payload)
-    ),
-  });
-
-  const updateAlertMutation = useMutation({
-    mutationFn: ({
-      clientId,
-      documentId,
-      alertId,
-      payload,
-    }: {
-      clientId: string;
-      documentId: string;
-      alertId: string;
-      payload: CreateDocumentAlertPayload;
-    }) => updateDocumentAlert(clientId, documentId, alertId, payload),
   });
 
   const filteredClients = useMemo(() => {
@@ -958,9 +1126,6 @@ const CRM: React.FC = () => {
     setDrawerMode(mode);
     setActiveClient(client);
     setDetailActiveTab('overview');
-    setSelectedDocumentId(null);
-    documentForm.resetFields();
-    alertForm.resetFields();
 
     try {
       const fullClient = await queryClient.fetchQuery({
@@ -972,8 +1137,7 @@ const CRM: React.FC = () => {
       form.setFieldsValue(formVals);
       setClientViewValues(formVals);
       const docs = await fetchClientDocuments(client.id);
-      setClientDocuments(docs);
-      setSelectedDocumentId(docs[0]?.id ?? null);
+      setClientDocuments(toSafeDocumentList(docs));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         message.error('Session expired. Please sign in again.');
@@ -1009,102 +1173,6 @@ const CRM: React.FC = () => {
     }
     setCurrentStep(0);
     setDrawerOpen(true);
-  };
-
-  const reloadClientDocuments = useCallback(async (clientId: string) => {
-    setDocumentsLoading(true);
-
-    try {
-      const docs = await fetchClientDocuments(clientId);
-      setClientDocuments(docs);
-      setSelectedDocumentId((prev) => prev ?? docs[0]?.id ?? null);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        message.error('Session expired. Please sign in again.');
-        navigate('/login');
-        return;
-      }
-
-      message.error(err instanceof Error ? err.message : 'Unable to load client documents');
-    } finally {
-      setDocumentsLoading(false);
-    }
-  }, [navigate]);
-
-  const handleCreateDocument = async (values: CreateClientDocumentPayload) => {
-    if (!activeClient) return;
-
-    try {
-      const created = await createDocumentMutation.mutateAsync({
-        clientId: activeClient.id,
-        payload: values,
-      });
-      setClientDocuments((prev) => [created, ...prev]);
-      setSelectedDocumentId(created.id ?? null);
-      documentForm.resetFields();
-      message.success('Document added');
-      await reloadClientDocuments(activeClient.id);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : 'Unable to add document');
-    }
-  };
-
-  const handleMarkDocumentVerified = async (documentId: string) => {
-    if (!activeClient) return;
-
-    try {
-      const updated = await updateDocumentMutation.mutateAsync({
-        clientId: activeClient.id,
-        documentId,
-        payload: { status: 'VERIFIED', isVerified: true },
-      });
-
-      setClientDocuments((prev) => prev.map((doc) => (doc.id === documentId ? { ...doc, ...updated } : doc)));
-      message.success('Document marked as verified');
-      await reloadClientDocuments(activeClient.id);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : 'Unable to update document');
-    }
-  };
-
-  const handleCreateAlert = async (values: CreateDocumentAlertPayload) => {
-    if (!activeClient || !selectedDocumentId) return;
-
-    try {
-      await createAlertMutation.mutateAsync({
-        clientId: activeClient.id,
-        documentId: selectedDocumentId,
-        payload: {
-          alertType: values.alertType,
-          alertDate: values.alertDate,
-          isResolved: values.isResolved ?? false,
-        },
-      });
-
-      alertForm.resetFields();
-      message.success('Alert created');
-      await reloadClientDocuments(activeClient.id);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : 'Unable to create alert');
-    }
-  };
-
-  const handleResolveAlert = async (documentId: string, alertId: string, isResolved?: boolean) => {
-    if (!activeClient) return;
-
-    try {
-      await updateAlertMutation.mutateAsync({
-        clientId: activeClient.id,
-        documentId,
-        alertId,
-        payload: { isResolved: !isResolved },
-      });
-
-      message.success(!isResolved ? 'Alert resolved' : 'Alert reopened');
-      await reloadClientDocuments(activeClient.id);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : 'Unable to update alert');
-    }
   };
 
   const toggleClientStatus = (client: CRMClient) => {
@@ -1175,6 +1243,12 @@ const CRM: React.FC = () => {
     try {
       setSavingWorkflow(true);
       const nowIso = new Date().toISOString();
+      const riskFactorValues = (values.riskFactorValues ?? []).filter((r) => r?.riskFactorId?.trim());
+      const riskAssessments = (values.riskAssessments ?? []).filter((a) => a?.score !== undefined)
+        .map((a) => ({ ...a, assessedAt: toIsoStringOrUndefined(a.assessedAt) || nowIso }));
+      const agentAssignments = (values.agentAssignments ?? []).filter((a) => a?.agentId?.trim())
+        .map((a) => ({ ...a, assignedAt: toIsoStringOrUndefined(a.assignedAt) || nowIso }));
+
       const payload: WorkflowPayload = {
         status: values.status,
         source: values.source?.trim() || undefined,
@@ -1182,11 +1256,9 @@ const CRM: React.FC = () => {
         assignedAgentId: values.assignedAgentId?.trim() || undefined,
         riskScore: values.riskScore ?? 0,
         riskLevel: values.riskLevel,
-        riskFactorValues: (values.riskFactorValues ?? []).filter((r) => r?.riskFactorId?.trim()),
-        riskAssessments: (values.riskAssessments ?? []).filter((a) => a?.score !== undefined)
-          .map((a) => ({ ...a, assessedAt: a.assessedAt || nowIso })),
-        agentAssignments: (values.agentAssignments ?? []).filter((a) => a?.agentId?.trim())
-          .map((a) => ({ ...a, assignedAt: a.assignedAt || nowIso })),
+        riskFactorValues: riskFactorValues.length ? riskFactorValues : undefined,
+        riskAssessments: riskAssessments.length ? riskAssessments : undefined,
+        agentAssignments: agentAssignments.length ? agentAssignments : undefined,
       };
       const saved = await workflowMutation.mutateAsync({ clientId: workflowClient.id, payload });
       const mappedSaved = toCRMClient(saved);
@@ -1223,6 +1295,7 @@ const CRM: React.FC = () => {
     setKycLastValues(null);
     kycForm.resetFields();
     setKycDrawerOpen(true);
+    setKycEditExisting(false);
     setLoadingKyc(true);
     try {
       const records = await fetchClientKycRecords(client.id);
@@ -1233,6 +1306,8 @@ const CRM: React.FC = () => {
           status: (latest.status as KycFormValues['status']) ?? 'PENDING',
           riskFlag: (latest.riskFlag as KycFormValues['riskFlag']) ?? 'NORMAL',
           remarks: latest.remarks ?? '',
+          verifiedBy: readStringField((latest as Record<string, unknown>).verifiedBy),
+          verifiedAt: readStringField((latest as Record<string, unknown>).verifiedAt),
           documents: (latest.documents ?? []).map((d) => {
             const documentData = d as Record<string, unknown>;
 
@@ -1255,12 +1330,24 @@ const CRM: React.FC = () => {
         setKycPanelMode('view');
       } else {
         setKycPanelMode('edit');
-        kycForm.setFieldsValue({ status: client.kycStatus as KycFormValues['status'], riskFlag: 'NORMAL', remarks: '', documents: [] });
+        setKycEditExisting(false);
+        kycForm.setFieldsValue({
+          status: client.kycStatus as KycFormValues['status'],
+          riskFlag: 'NORMAL',
+          remarks: '',
+          documents: [],
+        });
       }
     } catch {
       // If fetch fails, fall back to edit mode
       setKycPanelMode('edit');
-      kycForm.setFieldsValue({ status: client.kycStatus as KycFormValues['status'], riskFlag: 'NORMAL', remarks: '', documents: [] });
+      setKycEditExisting(false);
+      kycForm.setFieldsValue({
+        status: client.kycStatus as KycFormValues['status'],
+        riskFlag: 'NORMAL',
+        remarks: '',
+        documents: [],
+      });
     } finally {
       setLoadingKyc(false);
     }
@@ -1270,6 +1357,46 @@ const CRM: React.FC = () => {
     if (!kycClient) return;
     try {
       setSavingKyc(true);
+
+      if (kycEditExisting && kycLastRecord?.id) {
+        const updatePayload = {
+          status: values.status,
+          riskFlag: values.riskFlag ?? 'NORMAL',
+          remarks: values.remarks?.trim() || undefined,
+          ...(values.status === 'VERIFIED' && values.verifiedBy?.trim() ? { verifiedBy: values.verifiedBy.trim() } : {}),
+          ...(values.status === 'VERIFIED' && toIsoStringOrUndefined(values.verifiedAt)
+            ? { verifiedAt: toIsoStringOrUndefined(values.verifiedAt) }
+            : {}),
+        };
+
+        const updatedRecord = await updateClientKycRecord(kycClient.id, kycLastRecord.id, updatePayload);
+        const refreshedClient = await fetchClientById(kycClient.id);
+        const mappedRefreshedClient = toCRMClient(refreshedClient);
+        patchAllClientCaches(mappedRefreshedClient);
+        queryClient.setQueryData(['crm-client', refreshedClient.id], refreshedClient);
+        void revalidateClientsInBackground();
+
+        const updatedValues: KycFormValues = {
+          ...values,
+          verifiedBy: readStringField((updatedRecord as Record<string, unknown>).verifiedBy) || values.verifiedBy,
+          verifiedAt: readStringField((updatedRecord as Record<string, unknown>).verifiedAt) || values.verifiedAt,
+          documents: kycLastValues?.documents ?? [],
+        };
+
+        setKycLastRecord(updatedRecord);
+        setKycLastValues(updatedValues);
+        setKycPanelMode('view');
+        setKycEditExisting(false);
+
+        notification.success({
+          placement: 'topRight',
+          message: 'KYC Record Updated',
+          description: `KYC record updated for ${kycClient.fullName}.`,
+        });
+
+        return;
+      }
+
       const validDocs = (values.documents ?? []).filter((d) => d?.fileUrl?.trim());
       const payload: KycActionPayload = {
         status: values.status,
@@ -1285,9 +1412,9 @@ const CRM: React.FC = () => {
               fileSize: d.fileSize ? Number(d.fileSize) : undefined,
               issueDate: d.issueDate?.trim() || undefined,
               expiryDate: d.expiryDate?.trim() || undefined,
-              uploadedBy: d.uploadedBy?.trim() || undefined,
               status: d.status || 'PENDING',
               isVerified: d.isVerified ?? false,
+              verifications: [{ status: 'PENDING', remarks: 'Awaiting compliance review' }],
             }))
           : undefined,
       };
@@ -1298,8 +1425,9 @@ const CRM: React.FC = () => {
       queryClient.setQueryData(['crm-client', refreshedClient.id], refreshedClient);
       void revalidateClientsInBackground();
       setKycLastRecord(response.kycRecord);
-      setKycLastValues(values);
+      setKycLastValues({ ...values, verifiedBy: undefined, verifiedAt: undefined });
       setKycPanelMode('view');
+      setKycEditExisting(false);
       notification.success({
         placement: 'topRight',
         message: 'KYC Submitted',
@@ -1328,14 +1456,8 @@ const CRM: React.FC = () => {
 
       const nowIso = new Date().toISOString();
 
-      const payload: CreateClientPayload = {
+      const profilePayload: UpdateClientPayload = {
         clientType: normalizeClientType(values.clientType),
-        organizationId: values.organizationId?.trim() || undefined,
-        source: values.source?.trim() || 'Website',
-        status: normalizeClientStatus(values.status),
-        riskLevel: normalizeRiskLevel(values.riskLevel),
-        riskScore: values.riskScore,
-        assignedAgentId: values.assignedAgentId?.trim() || undefined,
         individualDetails: values.clientType === 'INDIVIDUAL' ? {
           firstName: values.firstName,
           middleName: optionalText(values.middleName),
@@ -1379,14 +1501,27 @@ const CRM: React.FC = () => {
           website: optionalText(values.website),
           isPrimary: true,
         }],
-        relationships: optionalText(values.nextOfKinName) ? [{
-          type: 'NEXT_OF_KIN',
-          name: optionalText(values.nextOfKinName),
-          relationship: optionalText(values.nextOfKinRelationship),
-          address: optionalText(values.nextOfKinAddress),
-          phone: optionalText(values.nextOfKinPhone),
-          email: optionalText(values.nextOfKinEmail),
-        }] : [],
+        relationships: values.clientType === 'INDIVIDUAL' && optionalText(values.nextOfKinName)
+          ? [{
+            type: 'NEXT_OF_KIN',
+            name: optionalText(values.nextOfKinName),
+            relationship: optionalText(values.nextOfKinRelationship),
+            address: optionalText(values.nextOfKinAddress),
+            phone: optionalText(values.nextOfKinPhone),
+            email: optionalText(values.nextOfKinEmail),
+          }]
+          : undefined,
+      };
+
+      const createPayload: CreateClientPayload = {
+        clientType: normalizeClientType(values.clientType),
+        organizationId: values.organizationId?.trim() || undefined,
+        source: values.source?.trim() || 'Website',
+        status: normalizeClientStatus(values.status),
+        riskLevel: normalizeRiskLevel(values.riskLevel),
+        riskScore: values.riskScore,
+        assignedAgentId: values.assignedAgentId?.trim() || undefined,
+        ...profilePayload,
         agentAssignments: values.assignedAgentId ? [{
           agentId: values.assignedAgentId,
           assignedAt: nowIso,
@@ -1431,8 +1566,8 @@ const CRM: React.FC = () => {
       };
 
       const saved = drawerMode === 'create'
-        ? await createClientMutation.mutateAsync(payload)
-        : await updateClientMutation.mutateAsync({ clientId: activeClient!.id, payload });
+        ? await createClientMutation.mutateAsync(createPayload)
+        : await updateClientMutation.mutateAsync({ clientId: activeClient!.id, payload: profilePayload });
 
       const mappedSaved = toCRMClient(saved);
       patchAllClientCaches(mappedSaved);
@@ -1988,150 +2123,29 @@ const CRM: React.FC = () => {
                 key: 'workflow',
                 label: 'Workflow',
                 children: (
-                  <div className="crm-related-tab">
-                    <p className="crm-related-tab-text">Update assignment, source, risk profile, and lifecycle status.</p>
-                    <Button icon={<SettingOutlined />} onClick={() => openWorkflowDrawer(activeClient)}>
-                      Open Workflow Controls
-                    </Button>
-                  </div>
+                  <TabErrorBoundary tabLabel="Workflow">
+                    <WorkflowReadOnlyView values={clientViewValues} activeClient={activeClient} />
+                  </TabErrorBoundary>
                 ),
               },
               {
                 key: 'kyc',
                 label: 'KYC',
                 children: (
-                  <div className="crm-related-tab">
-                    <p className="crm-related-tab-text">Submit KYC actions and review latest KYC records for this client.</p>
-                    <Button icon={<SafetyCertificateOutlined />} onClick={() => openKycDrawer(activeClient)}>
-                      Open KYC Review
-                    </Button>
-                  </div>
+                  <TabErrorBoundary tabLabel="KYC">
+                    <KycReadOnlyView values={clientViewValues} documents={clientDocuments} />
+                  </TabErrorBoundary>
                 ),
               },
               {
                 key: 'documents',
                 label: 'Documents & Alerts',
                 children: (
-                  <div className="crm-related-docs">
-                    <div className="crm-related-tab-actions">
-                      <Button icon={<ReloadOutlined />} onClick={() => { void reloadClientDocuments(activeClient.id); }}>
-                        Refresh Documents
-                      </Button>
+                  <TabErrorBoundary tabLabel="Documents & Alerts">
+                    <div className="crm-related-docs">
+                      <DocumentsAlertsReadOnlyView documents={clientDocuments} />
                     </div>
-
-                    <Form form={documentForm} layout="vertical" onFinish={handleCreateDocument} className="crm-related-doc-form">
-                      <Row gutter={[10, 0]}>
-                        <Col xs={24} md={8}>
-                          <Form.Item name="documentType" label="Document Type" rules={[{ required: true, message: 'Required' }]}>
-                            <Input placeholder="passport" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item name="category" label="Category" initialValue="KYC">
-                            <Input placeholder="KYC" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item name="fileName" label="File Name">
-                            <Input placeholder="passport-front.jpg" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24}>
-                          <Form.Item name="fileUrl" label="File URL" rules={[{ required: true, message: 'Required' }]}>
-                            <Input placeholder="https://..." />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-                      <Button type="primary" htmlType="submit" loading={createDocumentMutation.isPending}>
-                        Add Document
-                      </Button>
-                    </Form>
-
-                    <Spin spinning={documentsLoading}>
-                      {clientDocuments.length === 0 ? (
-                        <Empty description="No documents found for this client" />
-                      ) : (
-                        <div className="crm-related-doc-list">
-                          {clientDocuments.map((doc) => (
-                            <Card
-                              key={doc.id ?? `${doc.fileUrl}-${doc.documentType}`}
-                              size="small"
-                              className="crm-related-doc-card"
-                              title={doc.documentType || 'Document'}
-                              extra={(
-                                <Space>
-                                  <Button size="small" onClick={() => setSelectedDocumentId(doc.id ?? null)}>
-                                    Select
-                                  </Button>
-                                  {doc.id && (
-                                    <Button
-                                      size="small"
-                                      onClick={() => { void handleMarkDocumentVerified(doc.id!); }}
-                                      loading={updateDocumentMutation.isPending && selectedDocumentId === doc.id}
-                                    >
-                                      Mark Verified
-                                    </Button>
-                                  )}
-                                </Space>
-                              )}
-                            >
-                              <Space direction="vertical" size={4}>
-                                <span><strong>Status:</strong> {doc.status || 'PENDING'}</span>
-                                <span><strong>URL:</strong> {doc.fileUrl || 'N/A'}</span>
-                                <span><strong>ID:</strong> {doc.id || 'Not available'}</span>
-                              </Space>
-
-                              {(doc.alerts ?? []).length > 0 && (
-                                <div className="crm-related-alert-list">
-                                  {(doc.alerts ?? []).map((alert) => (
-                                    <div key={`${doc.id}-${alert.alertType}-${alert.alertDate}`} className="crm-related-alert-item">
-                                      <span>{alert.alertType || 'Alert'} ({alert.alertDate ? prettyDate(alert.alertDate) : 'No date'})</span>
-                                      {doc.id && alert.id && (
-                                        <Button
-                                          size="small"
-                                          onClick={() => { void handleResolveAlert(doc.id!, alert.id!, alert.isResolved); }}
-                                        >
-                                          {alert.isResolved ? 'Reopen' : 'Resolve'}
-                                        </Button>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </Card>
-                          ))}
-                        </div>
-                      )}
-                    </Spin>
-
-                    <Form form={alertForm} layout="vertical" onFinish={handleCreateAlert} className="crm-related-alert-form">
-                      <Row gutter={[10, 0]}>
-                        <Col xs={24} md={8}>
-                          <Form.Item name="alertType" label="Alert Type" rules={[{ required: true, message: 'Required' }]}>
-                            <Input placeholder="EXPIRY_WARNING" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item name="alertDate" label="Alert Date">
-                            <Input type="date" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item name="isResolved" label="Resolved">
-                            <Select options={[{ label: 'No', value: false }, { label: 'Yes', value: true }]} />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-                      <Button
-                        type="primary"
-                        htmlType="submit"
-                        loading={createAlertMutation.isPending}
-                        disabled={!selectedDocumentId}
-                      >
-                        Add Alert to Selected Document
-                      </Button>
-                    </Form>
-                  </div>
+                  </TabErrorBoundary>
                 ),
               },
             ]}
@@ -2201,7 +2215,13 @@ const CRM: React.FC = () => {
           <div style={{ display: clientTypeWatch !== 'CORPORATE' && (drawerMode === 'view' || safeStep === 0) ? 'block' : 'none' }}>
             <FormSection title="Personal Details" subtitle="Basic personal and profile information">
               <Col xs={24} md={12}>
-                <Form.Item label="First Name" name="firstName" rules={[{ required: true, message: 'First name is required' }]}>
+                <Form.Item
+                  label="First Name"
+                  name="firstName"
+                  rules={clientTypeWatch === 'INDIVIDUAL'
+                    ? [{ required: true, message: 'First name is required' }]
+                    : []}
+                >
                   <Input placeholder="Enter first name" />
                 </Form.Item>
               </Col>
@@ -2211,7 +2231,13 @@ const CRM: React.FC = () => {
                 </Form.Item>
               </Col>
               <Col xs={24} md={12}>
-                <Form.Item label="Last Name" name="lastName" rules={[{ required: true, message: 'Last name is required' }]}>
+                <Form.Item
+                  label="Last Name"
+                  name="lastName"
+                  rules={clientTypeWatch === 'INDIVIDUAL'
+                    ? [{ required: true, message: 'Last name is required' }]
+                    : []}
+                >
                   <Input placeholder="Enter last name" />
                 </Form.Item>
               </Col>
@@ -2762,18 +2788,46 @@ const CRM: React.FC = () => {
         className="crm-drawer"
         extra={
           kycPanelMode === 'view' ? (
-            <Button
-              icon={<PlusOutlined />}
-              onClick={() => {
-                kycForm.resetFields();
-                kycForm.setFieldsValue({ status: 'PENDING', riskFlag: 'NORMAL', remarks: '', documents: [] });
-                setKycLastRecord(null);
-                setKycLastValues(null);
-                setKycPanelMode('edit');
-              }}
-            >
-              New Submission
-            </Button>
+            <Space>
+              {kycLastRecord && (
+                <Button
+                  onClick={() => {
+                    setKycEditExisting(true);
+                    kycForm.setFieldsValue({
+                      status: (kycLastValues?.status ?? 'PENDING') as KycFormValues['status'],
+                      riskFlag: (kycLastValues?.riskFlag ?? 'NORMAL') as KycFormValues['riskFlag'],
+                      remarks: kycLastValues?.remarks ?? '',
+                      verifiedBy: kycLastValues?.verifiedBy ?? '',
+                      verifiedAt: kycLastValues?.verifiedAt ?? '',
+                      documents: kycLastValues?.documents ?? [],
+                    });
+                    setKycPanelMode('edit');
+                  }}
+                >
+                  Edit Existing
+                </Button>
+              )}
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setKycEditExisting(false);
+                  kycForm.resetFields();
+                  kycForm.setFieldsValue({
+                    status: 'PENDING',
+                    riskFlag: 'NORMAL',
+                    remarks: '',
+                    verifiedBy: '',
+                    verifiedAt: '',
+                    documents: [],
+                  });
+                  setKycLastRecord(null);
+                  setKycLastValues(null);
+                  setKycPanelMode('edit');
+                }}
+              >
+                New Submission
+              </Button>
+            </Space>
           ) : (
             <Button onClick={() => setKycDrawerOpen(false)}>Cancel</Button>
           )
@@ -2784,6 +2838,7 @@ const CRM: React.FC = () => {
               <Button onClick={() => {
                 if (kycLastValues) {
                   setKycPanelMode('view');
+                  setKycEditExisting(false);
                 } else {
                   setKycDrawerOpen(false);
                 }
@@ -2791,7 +2846,7 @@ const CRM: React.FC = () => {
                 Cancel
               </Button>
               <Button type="primary" loading={savingKyc} onClick={() => kycForm.submit()}>
-                Submit KYC
+                {kycEditExisting ? 'Update KYC Record' : 'Submit KYC'}
               </Button>
             </div>
           ) : null
@@ -2891,9 +2946,24 @@ const CRM: React.FC = () => {
                     <Input.TextArea rows={3} placeholder="Review notes, reason for approval or rejection..." />
                   </Form.Item>
                 </Col>
+                {kycEditExisting && (
+                  <>
+                    <Col xs={24} md={12}>
+                      <Form.Item label="Verified By (UUID)" name="verifiedBy" rules={[uuidRule('Verified By')]}>
+                        <Input placeholder="55555555-5555-5555-5555-555555555555" />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <Form.Item label="Verified At" name="verifiedAt" rules={[isoDateRule('Verified At')]}>
+                        <Input type="datetime-local" />
+                      </Form.Item>
+                    </Col>
+                  </>
+                )}
               </Row>
             </div>
 
+            {!kycEditExisting && (
             <div className="crm-action-drawer-section">
               <div className="crm-action-drawer-section-title">Supporting Documents</div>
               <Form.List name="documents">
@@ -2917,15 +2987,11 @@ const CRM: React.FC = () => {
                                         { label: 'VAT Certificate', value: 'vat_certificate' },
                                         { label: 'Memorandum of Association', value: 'moa' },
                                         { label: 'Shareholder Register', value: 'shareholder_register' },
-                                        { label: 'Audited Accounts', value: 'audited_accounts' },
-                                        { label: 'Utility Bill', value: 'utility_bill' },
                                       ]
                                     : [
                                         { label: 'NIC Card', value: 'nic' },
                                         { label: 'Passport', value: 'passport' },
                                         { label: 'Driving Licence', value: 'driving_license' },
-                                        { label: 'Birth Certificate', value: 'birth_certificate' },
-                                        { label: 'Utility Bill', value: 'utility_bill' },
                                       ]
                                 }
                               />
@@ -2979,11 +3045,6 @@ const CRM: React.FC = () => {
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={8}>
-                            <Form.Item {...restField} name={[name, 'uploadedBy']} label="Uploaded By (UUID)" rules={[uuidRule('Uploaded By')]}>
-                              <Input placeholder="Agent UUID" />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={8}>
                             <Form.Item {...restField} name={[name, 'isVerified']} label="Verified?">
                               <Select options={[{ label: 'Yes', value: true }, { label: 'No', value: false }]} />
                             </Form.Item>
@@ -3004,6 +3065,7 @@ const CRM: React.FC = () => {
                 )}
               </Form.List>
             </div>
+            )}
           </Form>
         )}
         </Spin>

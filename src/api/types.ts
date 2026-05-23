@@ -544,6 +544,8 @@ export interface CreateClientKycRecordPayload {
   status?: KycStatus;
   riskFlag?: RiskFlag;
   remarks?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
 }
 
 export type UpdateClientKycRecordPayload = Partial<CreateClientKycRecordPayload>;
@@ -623,6 +625,7 @@ export interface KycActionDocument {
   uploadedBy?: string;
   status?: DocumentReviewStatus;
   isVerified?: boolean;
+  verifications?: ClientDocumentVerification[];
 }
 
 export interface KycActionPayload {

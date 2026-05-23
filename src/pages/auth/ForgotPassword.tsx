@@ -81,20 +81,17 @@ export const OTPVerification: React.FC = () => {
   const [resending, setResending] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
   const [otp, setOtp]         = useState(['', '', '', '', '', '']);
-  const [context, setContext] = useState<{ purpose: OtpPurpose; email?: string; phone?: string } | null>(null);
-  const inputs                = useRef<(HTMLInputElement | null)[]>([]);
-
-  useEffect(() => {
+  const [context] = useState<{ purpose: OtpPurpose; email?: string; phone?: string } | null>(() => {
     const raw = sessionStorage.getItem('otp_context');
-    if (!raw) return;
+    if (!raw) return null;
 
     try {
-      const parsed = JSON.parse(raw) as { purpose: OtpPurpose; email?: string; phone?: string };
-      setContext(parsed);
+      return JSON.parse(raw) as { purpose: OtpPurpose; email?: string; phone?: string };
     } catch {
-      setContext(null);
+      return null;
     }
-  }, []);
+  });
+  const inputs                = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
     if (resendCountdown <= 0) return;

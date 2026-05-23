@@ -297,14 +297,23 @@ const IntermediariesModule: React.FC<IntermediariesModuleProps> = ({ defaultTab 
   };
 
   useEffect(() => {
-    void loadDirectory();
-    void loadTransfers();
+    const timer = window.setTimeout(() => {
+      void loadDirectory();
+      void loadTransfers();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!selectedIntermediaryId) return;
-    void loadIntermediaryDetails(selectedIntermediaryId);
+
+    const timer = window.setTimeout(() => {
+      void loadIntermediaryDetails(selectedIntermediaryId);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIntermediaryId, commissionHistoryClass, portfolioPolicyStatus]);
 
