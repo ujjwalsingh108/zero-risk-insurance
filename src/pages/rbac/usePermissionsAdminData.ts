@@ -222,12 +222,21 @@ export function usePermissionsAdminData(): PermissionsAdminData {
   }, [safeCall]);
 
   useEffect(() => {
-    void loadBase();
+    const timer = window.setTimeout(() => {
+      void loadBase();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [loadBase]);
 
   useEffect(() => {
     if (!selectedUserId) return;
-    void loadUserData(selectedUserId);
+
+    const timer = window.setTimeout(() => {
+      void loadUserData(selectedUserId);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [selectedUserId, loadUserData]);
 
   const refreshAll = useCallback(async () => {

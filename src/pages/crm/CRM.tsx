@@ -6,17 +6,21 @@ import {
   Col,
   Drawer,
   Dropdown,
+  Empty,
   Form,
   Grid,
   Input,
+  Modal,
   Pagination,
   Row,
   Select,
+  Skeleton,
   Space,
   Spin,
   Statistic,
   Steps,
   Table,
+  Tabs,
   Tag,
   message,
   notification,
@@ -38,8 +42,32 @@ import {
   UserAddOutlined,
   UserSwitchOutlined,
 } from '@ant-design/icons';
-import { ApiError, createClient, createKycAction, fetchClientById, fetchClientKycRecords, fetchClients, updateClient, updateClientWorkflow } from '../../api';
-import type { Client, ClientKycRecord, ClientStatus, CreateClientPayload, KycActionPayload, RiskRating, WorkflowPayload } from '../../api/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import {
+  ApiError,
+  createClient,
+  createKycAction,
+  fetchClientById,
+  fetchClientDocuments,
+  fetchClientKycRecords,
+  fetchClients,
+  updateClient,
+  updateClientKycRecord,
+  updateClientWorkflow,
+} from '../../api';
+import type {
+  Client,
+  ClientDocument,
+  ClientKycRecord,
+  ClientStatus,
+  CreateClientPayload,
+  KycActionPayload,
+  RiskRating,
+  UpdateClientPayload,
+  WorkflowPayload,
+} from '../../api/types';
+import { InlineForbidden } from '../../auth/ProtectedRoute';
 
 interface CRMClient {
   id: string;
@@ -189,6 +217,8 @@ interface KycFormValues {
   status: 'PENDING' | 'VERIFIED' | 'REJECTED';
   riskFlag: 'NORMAL' | 'SUSPICIOUS';
   remarks: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
   documents: KycDocumentRow[];
 }
 
@@ -342,10 +372,49 @@ const isoDateRule = (label: string): Rule => ({
   },
 });
 
-const prettyDate = (value: string) => {
+const prettyDate = (value: unknown): string => {
+  if (typeof value !== 'string' && typeof value !== 'number' && !(value instanceof Date)) {
+    return 'N/A';
+  }
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) {
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : 'N/A';
+  }
+
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatDisplayValue = (value: unknown): string | number => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string' || typeof value === 'number') return value;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (value instanceof Date) return prettyDate(value);
+
+  if (Array.isArray(value)) {
+    const normalized = value
+      .map((item) => (typeof item === 'string' || typeof item === 'number' ? String(item) : ''))
+      .filter(Boolean);
+    return normalized.length ? normalized.join(', ') : '—';
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '—';
+  }
+};
+
+const toSafeDocumentList = (value: unknown): ClientDocument[] => {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is ClientDocument => typeof item === 'object' && item !== null);
+};
+
+const toSafeAlertList = (value: unknown): Array<{ id?: string; alertType?: string; alertDate?: string; isResolved?: boolean }> => {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is { id?: string; alertType?: string; alertDate?: string; isResolved?: boolean } => (
+    typeof item === 'object' && item !== null
+  ));
 };
 
 const optionalText = (value?: string | null): string | undefined => {
@@ -405,6 +474,19 @@ const normalizeSaveErrorMessages = (error: unknown): string[] => {
   });
 };
 
+const readStringField = (value: unknown): string => (typeof value === 'string' ? value : '');
+const readNumberField = (value: unknown): number => (typeof value === 'number' ? value : 0);
+const readBooleanField = (value: unknown): boolean => (typeof value === 'boolean' ? value : false);
+const toIsoStringOrUndefined = (value?: string): string | undefined => {
+  const normalized = value?.trim();
+  if (!normalized) return undefined;
+
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+
+  return parsed.toISOString();
+};
+
 const toCRMClient = (client: Client): CRMClient => {
   const firstName = client.individualDetails?.firstName?.trim() ?? client.firstName?.trim() ?? '';
   const lastName = client.individualDetails?.lastName?.trim() ?? client.lastName?.trim() ?? '';
@@ -441,80 +523,36 @@ const toCRMClient = (client: Client): CRMClient => {
   };
 };
 
-const fallbackClients: CRMClient[] = [
-  {
-    id: 'crm-001',
-    fullName: 'Sarah Imaan',
-    email: 'sarah.imaan@business.mu',
-    phone: '+230 5850 1200',
-    clientType: 'INDIVIDUAL',
-    status: 'ACTIVE',
-    kycStatus: 'VERIFIED',
-    riskRating: 'LOW',
-    riskScore: 18,
-    isActive: true,
-    companyName: 'Retail Banking',
-    occupation: 'Relationship Manager',
-    city: 'Curepipe',
-    country: 'Mauritius',
-    source: 'Website',
-    organizationId: '',
-    assignedAgentId: '',
-    nextOfKinName: 'Imaan Partner',
-    nextOfKinRelationship: 'Spouse',
-    createdAt: new Date('2025-09-18').toISOString(),
-    sourceChannel: 'Portal',
-    lastInteraction: new Date('2026-04-22').toISOString(),
-  },
-  {
-    id: 'crm-002',
-    fullName: 'ABC Services Ltd',
-    email: 'accounts@abcservices.mu',
-    phone: '+230 5255 3333',
-    clientType: 'CORPORATE',
-    status: 'ACTIVE',
-    kycStatus: 'PENDING',
-    riskRating: 'MEDIUM',
-    riskScore: 33,
-    isActive: true,
-    companyName: 'ABC Services Ltd',
-    occupation: 'Facilities Management',
-    city: 'Quatre Bornes',
-    country: 'Mauritius',
-    source: 'Broker Referral',
-    organizationId: '',
-    assignedAgentId: '',
-    nextOfKinName: '',
-    nextOfKinRelationship: '',
-    createdAt: new Date('2025-12-04').toISOString(),
-    sourceChannel: 'Broker',
-    lastInteraction: new Date('2026-04-11').toISOString(),
-  },
-  {
-    id: 'crm-003',
-    fullName: 'Andrassen Venkatasamy',
-    email: 'andrassen.v@zr-client.mu',
-    phone: '+230 5768 9010',
-    clientType: 'INDIVIDUAL',
-    status: 'INACTIVE',
-    kycStatus: 'REJECTED',
-    riskRating: 'HIGH',
-    riskScore: 72,
-    isActive: false,
-    companyName: 'Independent',
-    occupation: 'Transport Operator',
-    city: 'Flacq',
-    country: 'Mauritius',
-    source: 'Branch Walk-in',
-    organizationId: '',
-    assignedAgentId: '',
-    nextOfKinName: '',
-    nextOfKinRelationship: '',
-    createdAt: new Date('2025-07-22').toISOString(),
-    sourceChannel: 'Branch',
-    lastInteraction: new Date('2026-03-02').toISOString(),
-  },
-];
+const sortClientsByCreatedAtDesc = (items: CRMClient[]): CRMClient[] => (
+  [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+);
+
+interface CRMServerFilterShape {
+  clientType?: Client['clientType'];
+  status?: ClientStatus;
+  riskLevel?: RiskRating;
+  assignedAgentId?: string;
+  organizationId?: string;
+  kycStatus?: Client['kycStatus'];
+}
+
+const normalizeStringForMatch = (value?: string) => (value ?? '').trim().toLowerCase();
+
+const matchesServerFilters = (client: CRMClient, filters?: CRMServerFilterShape): boolean => {
+  if (!filters) return true;
+  if (filters.clientType && client.clientType !== filters.clientType) return false;
+  if (filters.status && client.status !== filters.status) return false;
+  if (filters.riskLevel && client.riskRating !== filters.riskLevel) return false;
+  if (filters.kycStatus && client.kycStatus !== filters.kycStatus) return false;
+
+  const organizationFilter = normalizeStringForMatch(filters.organizationId);
+  if (organizationFilter && !normalizeStringForMatch(client.organizationId).includes(organizationFilter)) return false;
+
+  const assignedAgentFilter = normalizeStringForMatch(filters.assignedAgentId);
+  if (assignedAgentFilter && !normalizeStringForMatch(client.assignedAgentId).includes(assignedAgentFilter)) return false;
+
+  return true;
+};
 
 const emptyFormDefaults: ClientFormValues = {
   organizationId: '',
@@ -591,14 +629,54 @@ const FormSection: React.FC<{ title: string; subtitle: string; children: React.R
   </section>
 );
 
-const ViewField: React.FC<{ label: string; value?: string | number | null; full?: boolean }> = ({ label, value, full }) => (
-  <div className={`crm-vf${full ? ' crm-vf-full' : ''}`}>
-    <span className="crm-vf-label">{label}</span>
-    <span className={`crm-vf-value${!value && value !== 0 ? ' crm-vf-empty' : ''}`}>
-      {value || value === 0 ? value : '—'}
-    </span>
-  </div>
-);
+const ViewField: React.FC<{ label: string; value?: unknown; full?: boolean }> = ({ label, value, full }) => {
+  const displayValue = formatDisplayValue(value);
+  const isEmpty = displayValue === '—';
+
+  return (
+    <div className={`crm-vf${full ? ' crm-vf-full' : ''}`}>
+      <span className="crm-vf-label">{label}</span>
+      <span className={`crm-vf-value${isEmpty ? ' crm-vf-empty' : ''}`}>{displayValue}</span>
+    </div>
+  );
+};
+
+class TabErrorBoundary extends React.Component<
+  { tabLabel: string; children: React.ReactNode },
+  { hasError: boolean; message?: string }
+> {
+  constructor(props: { tabLabel: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: undefined };
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : 'Unexpected rendering error',
+    };
+  }
+
+  componentDidCatch(error: unknown) {
+    // Keep UI stable and log details for debugging without blanking the drawer.
+    console.error('CRM tab render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Alert
+          type="error"
+          showIcon
+          message={`${this.props.tabLabel} view failed to render`}
+          description={this.state.message || 'Please refresh and try again.'}
+        />
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 const ProfileSection: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
   <div className="crm-profile-section">
@@ -607,6 +685,121 @@ const ProfileSection: React.FC<{ title: string; subtitle: string; children: Reac
       <p>{subtitle}</p>
     </div>
     <div className="crm-profile-grid">{children}</div>
+  </div>
+);
+
+const WorkflowReadOnlyView: React.FC<{ values: ClientFormValues; activeClient: CRMClient }> = ({ values, activeClient }) => (
+  <div className="crm-profile-view">
+    <ProfileSection title="Account Status" subtitle="Current lifecycle, source, and assignment metadata">
+      <ViewField label="Client Status" value={activeClient.status} />
+      <ViewField label="Acquisition Source" value={values.source} />
+      <ViewField label="Organization ID" value={values.organizationId} />
+      <ViewField label="Assigned Agent ID" value={values.assignedAgentId} />
+    </ProfileSection>
+
+    <ProfileSection title="Risk Profile" subtitle="Current risk posture for underwriting and monitoring">
+      <ViewField label="Risk Level" value={values.riskLevel} />
+      <ViewField label="Risk Score" value={typeof values.riskScore === 'number' ? values.riskScore : undefined} />
+      <ViewField label="Risk Factor ID" value={values.riskFactorId} />
+      <ViewField label="Risk Factor Value" value={values.riskFactorValue} />
+      <ViewField label="Risk Factor Score" value={values.riskFactorScore} />
+    </ProfileSection>
+  </div>
+);
+
+const KycReadOnlyView: React.FC<{ values: ClientFormValues; documents: ClientDocument[] }> = ({ values, documents }) => {
+  const safeDocuments = toSafeDocumentList(documents);
+  const kycDocuments = safeDocuments.filter((doc) => (doc?.category ?? '').toUpperCase() === 'KYC');
+
+  return (
+    <div className="crm-profile-view">
+      <ProfileSection title="KYC Decision" subtitle="Latest KYC status, flags, and reviewer context">
+        <ViewField label="Status" value={values.kycStatus} />
+        <ViewField label="Risk Flag" value={values.kycRiskFlag} />
+        <ViewField label="Remarks" value={values.kycRemarks} full />
+      </ProfileSection>
+
+      <ProfileSection title="Supporting KYC Documents" subtitle="Documents currently associated with KYC verification">
+        {kycDocuments.length === 0 ? (
+          <ViewField label="Documents" value="No KYC documents available" full />
+        ) : (
+          <div className="crm-vf crm-vf-full">
+            <span className="crm-vf-label">Documents</span>
+            <div className="crm-related-doc-list">
+              {kycDocuments.map((doc) => (
+                <Card
+                  key={doc.id ?? `${doc.fileUrl}-${doc.documentType}`}
+                  size="small"
+                  className="crm-related-doc-card"
+                  title={doc.documentType || 'Document'}
+                >
+                  <Space direction="vertical" size={4}>
+                    <span><strong>Status:</strong> {doc.status || 'PENDING'}</span>
+                    <span><strong>Category:</strong> {doc.category || 'KYC'}</span>
+                    <span><strong>File Name:</strong> {doc.fileName || 'N/A'}</span>
+                    <span><strong>URL:</strong> {doc.fileUrl || 'N/A'}</span>
+                  </Space>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+      </ProfileSection>
+    </div>
+  );
+};
+
+const DocumentsAlertsReadOnlyView: React.FC<{ documents: ClientDocument[] }> = ({ documents }) => (
+  <div className="crm-profile-view">
+    <ProfileSection title="Documents Register" subtitle="All submitted documents linked to this client profile">
+      <div className="crm-vf crm-vf-full">
+        <span className="crm-vf-label">Documents</span>
+        {toSafeDocumentList(documents).length === 0 ? (
+          <Empty description="No documents found for this client" />
+        ) : (
+          <div className="crm-related-doc-list">
+            {toSafeDocumentList(documents).map((doc) => (
+              <Card
+                key={doc.id ?? `${doc.fileUrl}-${doc.documentType}`}
+                size="small"
+                className="crm-related-doc-card"
+                title={formatDisplayValue(doc.documentType) || 'Document'}
+              >
+                <Space direction="vertical" size={4}>
+                  <span><strong>Status:</strong> {formatDisplayValue(doc.status || 'PENDING')}</span>
+                  <span><strong>Category:</strong> {formatDisplayValue(doc.category || 'N/A')}</span>
+                  <span><strong>File Name:</strong> {formatDisplayValue(doc.fileName || 'N/A')}</span>
+                  <span><strong>MIME Type:</strong> {formatDisplayValue(doc.mimeType || 'N/A')}</span>
+                  <span><strong>File Size:</strong> {formatDisplayValue(doc.fileSize ?? 'N/A')}</span>
+                  <span><strong>Issue Date:</strong> {doc.issueDate ? prettyDate(doc.issueDate) : 'N/A'}</span>
+                  <span><strong>Expiry Date:</strong> {doc.expiryDate ? prettyDate(doc.expiryDate) : 'N/A'}</span>
+                  <span><strong>Uploaded By:</strong> {formatDisplayValue(doc.uploadedBy || 'N/A')}</span>
+                  <span><strong>URL:</strong> {formatDisplayValue(doc.fileUrl || 'N/A')}</span>
+                </Space>
+
+                {toSafeAlertList(doc.alerts).length > 0 && (
+                  <div className="crm-related-alert-list" style={{ marginTop: 12 }}>
+                    {toSafeAlertList(doc.alerts).map((alert) => (
+                      <div key={`${doc.id}-${alert.alertType}-${alert.alertDate}`} className="crm-related-alert-item">
+                        <span>
+                          {formatDisplayValue(alert.alertType || 'Alert')}
+                          {' '}
+                          ({alert.alertDate ? prettyDate(alert.alertDate) : 'No date'})
+                          {' '}
+                          -
+                          {' '}
+                          {alert.isResolved ? 'Resolved' : 'Open'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </ProfileSection>
   </div>
 );
 
@@ -734,12 +927,12 @@ const CORPORATE_STEP_REQUIRED: string[][] = [
 
 const CRM: React.FC = () => {
   const screens = useBreakpoint();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const isMobile = !screens.md;
   const isNarrow = !screens.xl;
-  const [clients, setClients] = useState<CRMClient[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'ALL' | Client['clientType']>('ALL');
   const [kycFilter, setKycFilter] = useState<'ALL' | Client['kycStatus']>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ClientStatus>('ALL');
@@ -772,36 +965,118 @@ const CRM: React.FC = () => {
   const [kycClient, setKycClient] = useState<CRMClient | null>(null);
   const [kycLastRecord, setKycLastRecord] = useState<ClientKycRecord | null>(null);
   const [kycLastValues, setKycLastValues] = useState<KycFormValues | null>(null);
+  const [kycEditExisting, setKycEditExisting] = useState(false);
   const [savingKyc, setSavingKyc] = useState(false);
   const [loadingKyc, setLoadingKyc] = useState(false);
   const [kycForm] = Form.useForm<KycFormValues>();
+  const [statusBusyClientId, setStatusBusyClientId] = useState<string | null>(null);
+  const [detailActiveTab, setDetailActiveTab] = useState('overview');
+  const [clientDocuments, setClientDocuments] = useState<ClientDocument[]>([]);
 
-  const loadClients = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const applySearchFilter = (value: string) => {
+    setSearch(value);
+    setCurrentPage(1);
+  };
 
-    try {
-      const data = await fetchClients({
-        clientType: typeFilter === 'ALL' ? undefined : typeFilter,
-        status: statusFilter === 'ALL' ? undefined : statusFilter,
-        riskLevel: riskFilter === 'ALL' ? undefined : riskFilter,
-        organizationId: organizationFilter.trim() || undefined,
-        assignedAgentId: assignedAgentFilter.trim() || undefined,
-        kycStatus: kycFilter === 'ALL' ? undefined : kycFilter,
-      });
-      const mapped = data.map(toCRMClient);
-      setClients(mapped.length ? mapped : fallbackClients);
-    } catch (err) {
-      setClients(fallbackClients);
-      setError(err instanceof Error ? err.message : 'Unable to load clients');
-    } finally {
-      setLoading(false);
-    }
-  }, [typeFilter, kycFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter]);
+  const applyTypeFilter = (value: 'ALL' | Client['clientType']) => {
+    setTypeFilter(value);
+    setCurrentPage(1);
+  };
+
+  const applyKycFilter = (value: 'ALL' | Client['kycStatus']) => {
+    setKycFilter(value);
+    setCurrentPage(1);
+  };
+
+  const applyStatusFilter = (value: 'ALL' | ClientStatus) => {
+    setStatusFilter(value);
+    setCurrentPage(1);
+  };
+
+  const applyRiskFilter = (value: 'ALL' | RiskRating) => {
+    setRiskFilter(value);
+    setCurrentPage(1);
+  };
+
+  const applySourceFilter = (value: 'ALL' | CRMClient['sourceChannel']) => {
+    setSourceFilter(value);
+    setCurrentPage(1);
+  };
+
+  const applyOrganizationFilter = (value: string) => {
+    setOrganizationFilter(value);
+    setCurrentPage(1);
+  };
+
+  const applyAssignedAgentFilter = (value: string) => {
+    setAssignedAgentFilter(value);
+    setCurrentPage(1);
+  };
+
+  const crmServerFilters = useMemo<CRMServerFilterShape>(() => ({
+    clientType: typeFilter === 'ALL' ? undefined : typeFilter,
+    status: statusFilter === 'ALL' ? undefined : statusFilter,
+    riskLevel: riskFilter === 'ALL' ? undefined : riskFilter,
+    organizationId: organizationFilter.trim() || undefined,
+    assignedAgentId: assignedAgentFilter.trim() || undefined,
+    kycStatus: kycFilter === 'ALL' ? undefined : kycFilter,
+  }), [typeFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter, kycFilter]);
+
+  const clientsQuery = useQuery({
+    queryKey: ['crm-clients', crmServerFilters],
+    queryFn: async () => {
+      const data = await fetchClients(crmServerFilters);
+      return sortClientsByCreatedAtDesc(data.map(toCRMClient));
+    },
+    staleTime: 30_000,
+  });
+
+  const clients = useMemo(() => clientsQuery.data ?? [], [clientsQuery.data]);
+  const loading = clientsQuery.isLoading;
+  const queryError = clientsQuery.error;
+  const error = queryError ? (queryError instanceof Error ? queryError.message : 'Unable to load clients') : null;
 
   useEffect(() => {
-    void loadClients();
-  }, [loadClients]);
+    if (!(queryError instanceof ApiError) || queryError.status !== 401) return;
+    message.error('Session expired. Please sign in again.');
+    navigate('/login');
+  }, [navigate, queryError]);
+
+  const patchAllClientCaches = useCallback((updatedClient: CRMClient) => {
+    const allClientQueries = queryClient.getQueriesData<CRMClient[]>({ queryKey: ['crm-clients'] });
+
+    allClientQueries.forEach(([cacheKey, cacheValue]) => {
+      if (!cacheValue) return;
+      const [, filters] = cacheKey as [string, CRMServerFilterShape | undefined];
+
+      const withoutCurrent = cacheValue.filter((row) => row.id !== updatedClient.id);
+      const merged = matchesServerFilters(updatedClient, filters)
+        ? sortClientsByCreatedAtDesc([updatedClient, ...withoutCurrent])
+        : withoutCurrent;
+
+      queryClient.setQueryData(cacheKey, merged);
+    });
+  }, [queryClient]);
+
+  const revalidateClientsInBackground = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['crm-clients'], refetchType: 'inactive' });
+  }, [queryClient]);
+
+  const createClientMutation = useMutation({
+    mutationFn: (payload: CreateClientPayload) => createClient(payload),
+  });
+
+  const updateClientMutation = useMutation({
+    mutationFn: ({ clientId, payload }: { clientId: string; payload: UpdateClientPayload }) => updateClient(clientId, payload),
+  });
+
+  const workflowMutation = useMutation({
+    mutationFn: ({ clientId, payload }: { clientId: string; payload: WorkflowPayload }) => updateClientWorkflow(clientId, payload),
+  });
+
+  const kycMutation = useMutation({
+    mutationFn: ({ clientId, payload }: { clientId: string; payload: KycActionPayload }) => createKycAction(clientId, payload),
+  });
 
   const filteredClients = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -823,12 +1098,8 @@ const CRM: React.FC = () => {
       const matchesSource = sourceFilter === 'ALL' || client.sourceChannel === sourceFilter;
 
       return matchesQuery && matchesType && matchesKyc && matchesStatus && matchesRisk && matchesOrganization && matchesAgent && matchesSource;
-    });
+    }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [clients, search, typeFilter, kycFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter, sourceFilter]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, typeFilter, kycFilter, statusFilter, riskFilter, organizationFilter, assignedAgentFilter, sourceFilter]);
 
   const summary = useMemo(() => {
     const total = filteredClients.length;
@@ -854,13 +1125,25 @@ const CRM: React.FC = () => {
   const openClientDrawer = async (client: CRMClient, mode: DrawerMode) => {
     setDrawerMode(mode);
     setActiveClient(client);
+    setDetailActiveTab('overview');
 
     try {
-      const fullClient = await fetchClientById(client.id);
+      const fullClient = await queryClient.fetchQuery({
+        queryKey: ['crm-client', client.id],
+        queryFn: () => fetchClientById(client.id),
+        staleTime: 30_000,
+      });
       const formVals = toFormValuesFromClient(fullClient);
       form.setFieldsValue(formVals);
       setClientViewValues(formVals);
-    } catch {
+      const docs = await fetchClientDocuments(client.id);
+      setClientDocuments(toSafeDocumentList(docs));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        message.error('Session expired. Please sign in again.');
+        navigate('/login');
+        return;
+      }
       const [firstName = '', ...rest] = client.fullName.split(' ');
       const fallbackVals: ClientFormValues = {
         ...emptyFormDefaults,
@@ -885,25 +1168,53 @@ const CRM: React.FC = () => {
       };
       form.setFieldsValue(fallbackVals);
       setClientViewValues(fallbackVals);
+      setClientDocuments([]);
       message.warning('Loaded basic client profile. Full details could not be fetched.');
     }
     setCurrentStep(0);
     setDrawerOpen(true);
   };
 
-  const toggleClientStatus = async (client: CRMClient) => {
-    const nextStatus: ClientStatus = client.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+  const toggleClientStatus = (client: CRMClient) => {
+    if (statusBusyClientId === client.id) return;
 
-    try {
-      await updateClient(client.id, { status: nextStatus });
-      setClients((prev) => prev.map((row) => (
-        row.id === client.id ? { ...row, status: nextStatus, isActive: nextStatus === 'ACTIVE' } : row
-      )));
-      await loadClients();
-      message.success(`${client.fullName} marked as ${nextStatus.toLowerCase()}`);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : 'Unable to update client status');
-    }
+    const nextStatus: ClientStatus = client.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const actionLabel = nextStatus === 'ACTIVE' ? 'Restore' : 'Deactivate';
+
+    Modal.confirm({
+      title: `${actionLabel} client?`,
+      content: nextStatus === 'ACTIVE'
+        ? 'This will reactivate the client profile and restore regular access.'
+        : 'This will set client status to INACTIVE without deleting profile history.',
+      okText: actionLabel,
+      okButtonProps: { danger: nextStatus !== 'ACTIVE' },
+      onOk: async () => {
+        try {
+          setStatusBusyClientId(client.id);
+          const saved = await workflowMutation.mutateAsync({
+            clientId: client.id,
+            payload: { status: nextStatus },
+          });
+
+          const mappedSaved = toCRMClient(saved);
+          patchAllClientCaches(mappedSaved);
+          queryClient.setQueryData(['crm-client', saved.id], saved);
+          void revalidateClientsInBackground();
+
+          message.success(`${client.fullName} marked as ${nextStatus.toLowerCase()}`);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            message.error('Session expired. Please sign in again.');
+            navigate('/login');
+            return;
+          }
+
+          message.error(err instanceof Error ? err.message : 'Unable to update client status');
+        } finally {
+          setStatusBusyClientId(null);
+        }
+      },
+    });
   };
 
   const openWorkflowDrawer = (client: CRMClient) => {
@@ -932,6 +1243,12 @@ const CRM: React.FC = () => {
     try {
       setSavingWorkflow(true);
       const nowIso = new Date().toISOString();
+      const riskFactorValues = (values.riskFactorValues ?? []).filter((r) => r?.riskFactorId?.trim());
+      const riskAssessments = (values.riskAssessments ?? []).filter((a) => a?.score !== undefined)
+        .map((a) => ({ ...a, assessedAt: toIsoStringOrUndefined(a.assessedAt) || nowIso }));
+      const agentAssignments = (values.agentAssignments ?? []).filter((a) => a?.agentId?.trim())
+        .map((a) => ({ ...a, assignedAt: toIsoStringOrUndefined(a.assignedAt) || nowIso }));
+
       const payload: WorkflowPayload = {
         status: values.status,
         source: values.source?.trim() || undefined,
@@ -939,14 +1256,15 @@ const CRM: React.FC = () => {
         assignedAgentId: values.assignedAgentId?.trim() || undefined,
         riskScore: values.riskScore ?? 0,
         riskLevel: values.riskLevel,
-        riskFactorValues: (values.riskFactorValues ?? []).filter((r) => r?.riskFactorId?.trim()),
-        riskAssessments: (values.riskAssessments ?? []).filter((a) => a?.score !== undefined)
-          .map((a) => ({ ...a, assessedAt: a.assessedAt || nowIso })),
-        agentAssignments: (values.agentAssignments ?? []).filter((a) => a?.agentId?.trim())
-          .map((a) => ({ ...a, assignedAt: a.assignedAt || nowIso })),
+        riskFactorValues: riskFactorValues.length ? riskFactorValues : undefined,
+        riskAssessments: riskAssessments.length ? riskAssessments : undefined,
+        agentAssignments: agentAssignments.length ? agentAssignments : undefined,
       };
-      await updateClientWorkflow(workflowClient.id, payload);
-      await loadClients();
+      const saved = await workflowMutation.mutateAsync({ clientId: workflowClient.id, payload });
+      const mappedSaved = toCRMClient(saved);
+      patchAllClientCaches(mappedSaved);
+      queryClient.setQueryData(['crm-client', saved.id], saved);
+      void revalidateClientsInBackground();
       setWorkflowViewData(values);
       setWorkflowPanelMode('view');
       notification.success({
@@ -955,6 +1273,12 @@ const CRM: React.FC = () => {
         description: `Workflow controls saved for ${workflowClient.fullName}.`,
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        message.error('Session expired. Please sign in again.');
+        navigate('/login');
+        return;
+      }
+
       notification.error({
         placement: 'topRight',
         message: 'Save Failed',
@@ -971,6 +1295,7 @@ const CRM: React.FC = () => {
     setKycLastValues(null);
     kycForm.resetFields();
     setKycDrawerOpen(true);
+    setKycEditExisting(false);
     setLoadingKyc(true);
     try {
       const records = await fetchClientKycRecords(client.id);
@@ -981,30 +1306,48 @@ const CRM: React.FC = () => {
           status: (latest.status as KycFormValues['status']) ?? 'PENDING',
           riskFlag: (latest.riskFlag as KycFormValues['riskFlag']) ?? 'NORMAL',
           remarks: latest.remarks ?? '',
-          documents: (latest.documents ?? []).map((d) => ({
-            documentType: d.documentType ?? '',
-            fileUrl: (d as any).fileUrl ?? (d as any).documentUrl ?? '',
-            fileName: (d as any).fileName ?? '',
-            mimeType: (d as any).mimeType ?? '',
-            fileSize: (d as any).fileSize ?? '',
-            issueDate: (d as any).issueDate ?? '',
-            expiryDate: (d as any).expiryDate ?? '',
-            uploadedBy: (d as any).uploadedBy ?? '',
-            status: (d.status as KycDocumentRow['status']) ?? 'PENDING',
-            isVerified: (d as any).isVerified ?? false,
-          })),
+          verifiedBy: readStringField((latest as Record<string, unknown>).verifiedBy),
+          verifiedAt: readStringField((latest as Record<string, unknown>).verifiedAt),
+          documents: (latest.documents ?? []).map((d) => {
+            const documentData = d as Record<string, unknown>;
+
+            return {
+              documentType: d.documentType ?? '',
+              fileUrl: readStringField(documentData.fileUrl) || readStringField(documentData.documentUrl),
+              fileName: readStringField(documentData.fileName),
+              mimeType: readStringField(documentData.mimeType),
+              fileSize: readNumberField(documentData.fileSize),
+              issueDate: readStringField(documentData.issueDate),
+              expiryDate: readStringField(documentData.expiryDate),
+              uploadedBy: readStringField(documentData.uploadedBy),
+              status: (d.status as KycDocumentRow['status']) ?? 'PENDING',
+              isVerified: readBooleanField(documentData.isVerified),
+            };
+          }),
         };
         setKycLastRecord(latest);
         setKycLastValues(mappedValues);
         setKycPanelMode('view');
       } else {
         setKycPanelMode('edit');
-        kycForm.setFieldsValue({ status: client.kycStatus as KycFormValues['status'], riskFlag: 'NORMAL', remarks: '', documents: [] });
+        setKycEditExisting(false);
+        kycForm.setFieldsValue({
+          status: client.kycStatus as KycFormValues['status'],
+          riskFlag: 'NORMAL',
+          remarks: '',
+          documents: [],
+        });
       }
     } catch {
       // If fetch fails, fall back to edit mode
       setKycPanelMode('edit');
-      kycForm.setFieldsValue({ status: client.kycStatus as KycFormValues['status'], riskFlag: 'NORMAL', remarks: '', documents: [] });
+      setKycEditExisting(false);
+      kycForm.setFieldsValue({
+        status: client.kycStatus as KycFormValues['status'],
+        riskFlag: 'NORMAL',
+        remarks: '',
+        documents: [],
+      });
     } finally {
       setLoadingKyc(false);
     }
@@ -1014,6 +1357,46 @@ const CRM: React.FC = () => {
     if (!kycClient) return;
     try {
       setSavingKyc(true);
+
+      if (kycEditExisting && kycLastRecord?.id) {
+        const updatePayload = {
+          status: values.status,
+          riskFlag: values.riskFlag ?? 'NORMAL',
+          remarks: values.remarks?.trim() || undefined,
+          ...(values.status === 'VERIFIED' && values.verifiedBy?.trim() ? { verifiedBy: values.verifiedBy.trim() } : {}),
+          ...(values.status === 'VERIFIED' && toIsoStringOrUndefined(values.verifiedAt)
+            ? { verifiedAt: toIsoStringOrUndefined(values.verifiedAt) }
+            : {}),
+        };
+
+        const updatedRecord = await updateClientKycRecord(kycClient.id, kycLastRecord.id, updatePayload);
+        const refreshedClient = await fetchClientById(kycClient.id);
+        const mappedRefreshedClient = toCRMClient(refreshedClient);
+        patchAllClientCaches(mappedRefreshedClient);
+        queryClient.setQueryData(['crm-client', refreshedClient.id], refreshedClient);
+        void revalidateClientsInBackground();
+
+        const updatedValues: KycFormValues = {
+          ...values,
+          verifiedBy: readStringField((updatedRecord as Record<string, unknown>).verifiedBy) || values.verifiedBy,
+          verifiedAt: readStringField((updatedRecord as Record<string, unknown>).verifiedAt) || values.verifiedAt,
+          documents: kycLastValues?.documents ?? [],
+        };
+
+        setKycLastRecord(updatedRecord);
+        setKycLastValues(updatedValues);
+        setKycPanelMode('view');
+        setKycEditExisting(false);
+
+        notification.success({
+          placement: 'topRight',
+          message: 'KYC Record Updated',
+          description: `KYC record updated for ${kycClient.fullName}.`,
+        });
+
+        return;
+      }
+
       const validDocs = (values.documents ?? []).filter((d) => d?.fileUrl?.trim());
       const payload: KycActionPayload = {
         status: values.status,
@@ -1029,23 +1412,34 @@ const CRM: React.FC = () => {
               fileSize: d.fileSize ? Number(d.fileSize) : undefined,
               issueDate: d.issueDate?.trim() || undefined,
               expiryDate: d.expiryDate?.trim() || undefined,
-              uploadedBy: d.uploadedBy?.trim() || undefined,
               status: d.status || 'PENDING',
               isVerified: d.isVerified ?? false,
+              verifications: [{ status: 'PENDING', remarks: 'Awaiting compliance review' }],
             }))
           : undefined,
       };
-      const response = await createKycAction(kycClient.id, payload);
-      await loadClients();
+      const response = await kycMutation.mutateAsync({ clientId: kycClient.id, payload });
+      const refreshedClient = await fetchClientById(kycClient.id);
+      const mappedRefreshedClient = toCRMClient(refreshedClient);
+      patchAllClientCaches(mappedRefreshedClient);
+      queryClient.setQueryData(['crm-client', refreshedClient.id], refreshedClient);
+      void revalidateClientsInBackground();
       setKycLastRecord(response.kycRecord);
-      setKycLastValues(values);
+      setKycLastValues({ ...values, verifiedBy: undefined, verifiedAt: undefined });
       setKycPanelMode('view');
+      setKycEditExisting(false);
       notification.success({
         placement: 'topRight',
         message: 'KYC Submitted',
         description: `KYC record created for ${kycClient.fullName}.`,
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        message.error('Session expired. Please sign in again.');
+        navigate('/login');
+        return;
+      }
+
       notification.error({
         placement: 'topRight',
         message: 'Submission Failed',
@@ -1062,14 +1456,8 @@ const CRM: React.FC = () => {
 
       const nowIso = new Date().toISOString();
 
-      const payload: CreateClientPayload = {
+      const profilePayload: UpdateClientPayload = {
         clientType: normalizeClientType(values.clientType),
-        organizationId: values.organizationId?.trim() || undefined,
-        source: values.source?.trim() || 'Website',
-        status: normalizeClientStatus(values.status),
-        riskLevel: normalizeRiskLevel(values.riskLevel),
-        riskScore: values.riskScore,
-        assignedAgentId: values.assignedAgentId?.trim() || undefined,
         individualDetails: values.clientType === 'INDIVIDUAL' ? {
           firstName: values.firstName,
           middleName: optionalText(values.middleName),
@@ -1113,14 +1501,27 @@ const CRM: React.FC = () => {
           website: optionalText(values.website),
           isPrimary: true,
         }],
-        relationships: optionalText(values.nextOfKinName) ? [{
-          type: 'NEXT_OF_KIN',
-          name: optionalText(values.nextOfKinName),
-          relationship: optionalText(values.nextOfKinRelationship),
-          address: optionalText(values.nextOfKinAddress),
-          phone: optionalText(values.nextOfKinPhone),
-          email: optionalText(values.nextOfKinEmail),
-        }] : [],
+        relationships: values.clientType === 'INDIVIDUAL' && optionalText(values.nextOfKinName)
+          ? [{
+            type: 'NEXT_OF_KIN',
+            name: optionalText(values.nextOfKinName),
+            relationship: optionalText(values.nextOfKinRelationship),
+            address: optionalText(values.nextOfKinAddress),
+            phone: optionalText(values.nextOfKinPhone),
+            email: optionalText(values.nextOfKinEmail),
+          }]
+          : undefined,
+      };
+
+      const createPayload: CreateClientPayload = {
+        clientType: normalizeClientType(values.clientType),
+        organizationId: values.organizationId?.trim() || undefined,
+        source: values.source?.trim() || 'Website',
+        status: normalizeClientStatus(values.status),
+        riskLevel: normalizeRiskLevel(values.riskLevel),
+        riskScore: values.riskScore,
+        assignedAgentId: values.assignedAgentId?.trim() || undefined,
+        ...profilePayload,
         agentAssignments: values.assignedAgentId ? [{
           agentId: values.assignedAgentId,
           assignedAt: nowIso,
@@ -1165,17 +1566,13 @@ const CRM: React.FC = () => {
       };
 
       const saved = drawerMode === 'create'
-        ? await createClient(payload)
-        : await updateClient(activeClient!.id, payload);
+        ? await createClientMutation.mutateAsync(createPayload)
+        : await updateClientMutation.mutateAsync({ clientId: activeClient!.id, payload: profilePayload });
 
       const mappedSaved = toCRMClient(saved);
-
-      setClients((prev) => {
-        if (drawerMode === 'create') return [mappedSaved, ...prev];
-        return prev.map((row) => (row.id === mappedSaved.id ? mappedSaved : row));
-      });
-
-      await loadClients();
+      patchAllClientCaches(mappedSaved);
+      queryClient.setQueryData(['crm-client', saved.id], saved);
+      void revalidateClientsInBackground();
 
       setDrawerOpen(false);
       notification.success({
@@ -1193,6 +1590,12 @@ const CRM: React.FC = () => {
         ),
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        message.error('Session expired. Please sign in again.');
+        navigate('/login');
+        return;
+      }
+
       const details = normalizeSaveErrorMessages(err);
       notification.error({
         className: 'crm-save-notice crm-save-notice-error',
@@ -1336,6 +1739,8 @@ const CRM: React.FC = () => {
               className="crm-action-trigger"
               icon={<MoreOutlined />}
               onClick={(e) => e.stopPropagation()}
+              disabled={statusBusyClientId === row.id}
+              aria-label={`Actions for ${row.fullName}`}
             />
           </Dropdown>
         );
@@ -1358,6 +1763,27 @@ const CRM: React.FC = () => {
     }
   };
 
+  const isForbiddenError = queryError instanceof ApiError && queryError.status === 403;
+
+  if (isForbiddenError) {
+    return (
+      <div className="crm-shell">
+        <InlineForbidden
+          title="CRM clients access denied"
+          subtitle="You do not have permission to view CRM client records."
+        />
+        <Space>
+          <Button onClick={() => { void clientsQuery.refetch(); }} icon={<ReloadOutlined />}>
+            Retry
+          </Button>
+          <Button onClick={() => navigate(-1)}>
+            Go Back
+          </Button>
+        </Space>
+      </div>
+    );
+  }
+
   return (
     <div className="crm-shell">
       <div className="crm-hero">
@@ -1369,14 +1795,15 @@ const CRM: React.FC = () => {
           <Button
             icon={<ReloadOutlined />}
             onClick={() => {
-              setSearch('');
-              setTypeFilter('ALL');
-              setKycFilter('ALL');
-              setStatusFilter('ALL');
-              setRiskFilter('ALL');
-              setOrganizationFilter('');
-              setAssignedAgentFilter('');
-              setSourceFilter('ALL');
+              applySearchFilter('');
+              applyTypeFilter('ALL');
+              applyKycFilter('ALL');
+              applyStatusFilter('ALL');
+              applyRiskFilter('ALL');
+              applyOrganizationFilter('');
+              applyAssignedAgentFilter('');
+              applySourceFilter('ALL');
+              void clientsQuery.refetch();
             }}
           >
             Reset Filters
@@ -1385,7 +1812,7 @@ const CRM: React.FC = () => {
         </Space>
       </div>
 
-      {error && (
+      {error && !isForbiddenError && (
         <div style={{ marginBottom: 12 }}>
           <Alert type="error" showIcon message="Failed to load clients" description={error} />
         </div>
@@ -1398,64 +1825,162 @@ const CRM: React.FC = () => {
         <div className="crm-kpi-card kpi-rose"><Statistic title="High Risk" value={summary.highRisk} /></div>
       </div>
 
-      <div className="crm-toolbar">
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          allowClear
-          prefix={<SearchOutlined />}
-          className="crm-search"
-          placeholder="Search name, email, phone, or company"
-        />
-        <Select className="crm-filter" value={typeFilter} onChange={setTypeFilter} options={[
-          { label: 'All Types', value: 'ALL' },
-          { label: 'Individual', value: 'INDIVIDUAL' },
-          { label: 'Corporate', value: 'CORPORATE' },
-        ]} />
-        <Select className="crm-filter" value={kycFilter} onChange={setKycFilter} options={[
-          { label: 'All KYC', value: 'ALL' },
-          { label: 'Verified', value: 'VERIFIED' },
-          { label: 'Pending', value: 'PENDING' },
-          { label: 'Rejected', value: 'REJECTED' },
-        ]} />
-        <Select className="crm-filter" value={statusFilter} onChange={setStatusFilter} options={[
-          { label: 'All Statuses', value: 'ALL' },
-          { label: 'Active', value: 'ACTIVE' },
-          { label: 'Inactive', value: 'INACTIVE' },
-          { label: 'Blacklisted', value: 'BLACKLISTED' },
-        ]} />
-        <Select className="crm-filter" value={riskFilter} onChange={setRiskFilter} options={[
-          { label: 'All Risks', value: 'ALL' },
-          { label: 'Low', value: 'LOW' },
-          { label: 'Medium', value: 'MEDIUM' },
-          { label: 'High', value: 'HIGH' },
-        ]} />
-        <Select className="crm-filter" value={sourceFilter} onChange={setSourceFilter} options={[
-          { label: 'All Sources', value: 'ALL' },
-          { label: 'Portal', value: 'Portal' },
-          { label: 'Broker', value: 'Broker' },
-          { label: 'Branch', value: 'Branch' },
-          { label: 'Campaign', value: 'Campaign' },
-        ]} />
-        <Input
-          value={organizationFilter}
-          onChange={(e) => setOrganizationFilter(e.target.value)}
-          className="crm-filter"
-          placeholder="Organization ID"
-          allowClear
-        />
-        <Input
-          value={assignedAgentFilter}
-          onChange={(e) => setAssignedAgentFilter(e.target.value)}
-          className="crm-filter"
-          placeholder="Assigned Agent ID"
-          allowClear
-        />
-      </div>
+      {isMobile ? (
+        <>
+          <div className="crm-mobile-searchbar">
+            <Input
+              value={search}
+              onChange={(e) => applySearchFilter(e.target.value)}
+              allowClear
+              prefix={<SearchOutlined />}
+              className="crm-search"
+              placeholder="Search name, email, phone, or company"
+              aria-label="Search clients"
+            />
+            <Button
+              icon={<SettingOutlined />}
+              onClick={() => setFilterSheetOpen(true)}
+              className="crm-filter-sheet-btn"
+              aria-label="Open filters"
+            >
+              Filters
+            </Button>
+          </div>
+          <Drawer
+            title="Filter Clients"
+            placement="bottom"
+            height="78vh"
+            open={filterSheetOpen}
+            onClose={() => setFilterSheetOpen(false)}
+            destroyOnHidden
+          >
+            <div className="crm-toolbar crm-toolbar-sheet">
+              <Select className="crm-filter" value={typeFilter} onChange={applyTypeFilter} options={[
+                { label: 'All Types', value: 'ALL' },
+                { label: 'Individual', value: 'INDIVIDUAL' },
+                { label: 'Corporate', value: 'CORPORATE' },
+              ]} />
+              <Select className="crm-filter" value={kycFilter} onChange={applyKycFilter} options={[
+                { label: 'All KYC', value: 'ALL' },
+                { label: 'Verified', value: 'VERIFIED' },
+                { label: 'Pending', value: 'PENDING' },
+                { label: 'Rejected', value: 'REJECTED' },
+              ]} />
+              <Select className="crm-filter" value={statusFilter} onChange={applyStatusFilter} options={[
+                { label: 'All Statuses', value: 'ALL' },
+                { label: 'Active', value: 'ACTIVE' },
+                { label: 'Inactive', value: 'INACTIVE' },
+                { label: 'Blacklisted', value: 'BLACKLISTED' },
+              ]} />
+              <Select className="crm-filter" value={riskFilter} onChange={applyRiskFilter} options={[
+                { label: 'All Risks', value: 'ALL' },
+                { label: 'Low', value: 'LOW' },
+                { label: 'Medium', value: 'MEDIUM' },
+                { label: 'High', value: 'HIGH' },
+              ]} />
+              <Select className="crm-filter" value={sourceFilter} onChange={applySourceFilter} options={[
+                { label: 'All Sources', value: 'ALL' },
+                { label: 'Portal', value: 'Portal' },
+                { label: 'Broker', value: 'Broker' },
+                { label: 'Branch', value: 'Branch' },
+                { label: 'Campaign', value: 'Campaign' },
+              ]} />
+              <Input
+                value={organizationFilter}
+                onChange={(e) => applyOrganizationFilter(e.target.value)}
+                className="crm-filter"
+                placeholder="Organization ID"
+                allowClear
+                aria-label="Filter by organization ID"
+              />
+              <Input
+                value={assignedAgentFilter}
+                onChange={(e) => applyAssignedAgentFilter(e.target.value)}
+                className="crm-filter"
+                placeholder="Assigned Agent ID"
+                allowClear
+                aria-label="Filter by assigned agent ID"
+              />
+            </div>
+          </Drawer>
+        </>
+      ) : (
+        <div className="crm-toolbar">
+          <Input
+            value={search}
+            onChange={(e) => applySearchFilter(e.target.value)}
+            allowClear
+            prefix={<SearchOutlined />}
+            className="crm-search"
+            placeholder="Search name, email, phone, or company"
+            aria-label="Search clients"
+          />
+          <Select className="crm-filter" value={typeFilter} onChange={applyTypeFilter} options={[
+            { label: 'All Types', value: 'ALL' },
+            { label: 'Individual', value: 'INDIVIDUAL' },
+            { label: 'Corporate', value: 'CORPORATE' },
+          ]} />
+          <Select className="crm-filter" value={kycFilter} onChange={applyKycFilter} options={[
+            { label: 'All KYC', value: 'ALL' },
+            { label: 'Verified', value: 'VERIFIED' },
+            { label: 'Pending', value: 'PENDING' },
+            { label: 'Rejected', value: 'REJECTED' },
+          ]} />
+          <Select className="crm-filter" value={statusFilter} onChange={applyStatusFilter} options={[
+            { label: 'All Statuses', value: 'ALL' },
+            { label: 'Active', value: 'ACTIVE' },
+            { label: 'Inactive', value: 'INACTIVE' },
+            { label: 'Blacklisted', value: 'BLACKLISTED' },
+          ]} />
+          <Select className="crm-filter" value={riskFilter} onChange={applyRiskFilter} options={[
+            { label: 'All Risks', value: 'ALL' },
+            { label: 'Low', value: 'LOW' },
+            { label: 'Medium', value: 'MEDIUM' },
+            { label: 'High', value: 'HIGH' },
+          ]} />
+          <Select className="crm-filter" value={sourceFilter} onChange={applySourceFilter} options={[
+            { label: 'All Sources', value: 'ALL' },
+            { label: 'Portal', value: 'Portal' },
+            { label: 'Broker', value: 'Broker' },
+            { label: 'Branch', value: 'Branch' },
+            { label: 'Campaign', value: 'Campaign' },
+          ]} />
+          <Input
+            value={organizationFilter}
+            onChange={(e) => applyOrganizationFilter(e.target.value)}
+            className="crm-filter"
+            placeholder="Organization ID"
+            allowClear
+            aria-label="Filter by organization ID"
+          />
+          <Input
+            value={assignedAgentFilter}
+            onChange={(e) => applyAssignedAgentFilter(e.target.value)}
+            className="crm-filter"
+            placeholder="Assigned Agent ID"
+            allowClear
+            aria-label="Filter by assigned agent ID"
+          />
+        </div>
+      )}
 
       {loading ? (
-        <div className="section-card" style={{ padding: 36, textAlign: 'center' }}>
-          <Spin size="large" />
+        <div className="section-card" style={{ padding: 20 }}>
+          <Skeleton active paragraph={{ rows: isMobile ? 4 : 8 }} />
+        </div>
+      ) : filteredClients.length === 0 ? (
+        <div className="section-card crm-empty-state" role="status" aria-live="polite">
+          <Empty
+            description={
+              clients.length === 0
+                ? 'No clients yet. Start by creating your first client profile.'
+                : 'No clients match the current filters.'
+            }
+          >
+            <Button type="primary" icon={<UserAddOutlined />} onClick={openCreateDrawer}>
+              Create Client
+            </Button>
+          </Empty>
         </div>
       ) : isMobile ? (
         <div className="crm-mobile-list-wrap">
@@ -1507,7 +2032,13 @@ const CRM: React.FC = () => {
                     ];
                     return (
                       <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight" overlayClassName="crm-action-menu">
-                        <Button type="text" className="crm-action-trigger" icon={<MoreOutlined />} />
+                        <Button
+                          type="text"
+                          className="crm-action-trigger"
+                          icon={<MoreOutlined />}
+                          disabled={statusBusyClientId === row.id}
+                          aria-label={`Actions for ${row.fullName}`}
+                        />
                       </Dropdown>
                     );
                   })()}
@@ -1536,6 +2067,7 @@ const CRM: React.FC = () => {
             rowKey="id"
             columns={columns}
             dataSource={filteredClients}
+            sticky
             pagination={{
               current: currentPage,
               pageSize,
@@ -1549,7 +2081,7 @@ const CRM: React.FC = () => {
                 setPageSize(size);
               },
             }}
-            scroll={isNarrow ? { x: 980 } : undefined}
+            scroll={isNarrow ? { x: 980 } : { x: 920 }}
             locale={{ emptyText: 'No clients match your current filters.' }}
           />
         </div>
@@ -1566,19 +2098,59 @@ const CRM: React.FC = () => {
           drawerMode !== 'view' ? (
             <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
           ) : activeClient ? (
-            <Button
-              type="primary"
-              icon={<EditOutlined />}
-              onClick={() => { void openClientDrawer(activeClient, 'edit'); }}
-            >
-              Edit Profile
-            </Button>
+            // <Button
+            //   type="primary"
+            //   icon={<EditOutlined />}
+            //   onClick={() => { void openClientDrawer(activeClient, 'edit'); }}
+            // >
+            //   Edit Profile
+            // </Button>
+            undefined
           ) : undefined
         }
       >
-        {/* Premium read-only view */}
-        {drawerMode === 'view' && clientViewValues && (
-          <ClientProfileView values={clientViewValues} activeClient={activeClient} />
+        {/* Premium read-only view with related CRM tabs */}
+        {drawerMode === 'view' && clientViewValues && activeClient && (
+          <Tabs
+            activeKey={detailActiveTab}
+            onChange={setDetailActiveTab}
+            items={[
+              {
+                key: 'overview',
+                label: 'Overview',
+                children: <ClientProfileView values={clientViewValues} activeClient={activeClient} />,
+              },
+              {
+                key: 'workflow',
+                label: 'Workflow',
+                children: (
+                  <TabErrorBoundary tabLabel="Workflow">
+                    <WorkflowReadOnlyView values={clientViewValues} activeClient={activeClient} />
+                  </TabErrorBoundary>
+                ),
+              },
+              {
+                key: 'kyc',
+                label: 'KYC',
+                children: (
+                  <TabErrorBoundary tabLabel="KYC">
+                    <KycReadOnlyView values={clientViewValues} documents={clientDocuments} />
+                  </TabErrorBoundary>
+                ),
+              },
+              {
+                key: 'documents',
+                label: 'Documents & Alerts',
+                children: (
+                  <TabErrorBoundary tabLabel="Documents & Alerts">
+                    <div className="crm-related-docs">
+                      <DocumentsAlertsReadOnlyView documents={clientDocuments} />
+                    </div>
+                  </TabErrorBoundary>
+                ),
+              },
+            ]}
+          />
         )}
 
         {/* Create / Edit form — always mounted for Form.useWatch, hidden in view mode */}
@@ -1644,7 +2216,13 @@ const CRM: React.FC = () => {
           <div style={{ display: clientTypeWatch !== 'CORPORATE' && (drawerMode === 'view' || safeStep === 0) ? 'block' : 'none' }}>
             <FormSection title="Personal Details" subtitle="Basic personal and profile information">
               <Col xs={24} md={12}>
-                <Form.Item label="First Name" name="firstName" rules={[{ required: true, message: 'First name is required' }]}>
+                <Form.Item
+                  label="First Name"
+                  name="firstName"
+                  rules={clientTypeWatch === 'INDIVIDUAL'
+                    ? [{ required: true, message: 'First name is required' }]
+                    : []}
+                >
                   <Input placeholder="Enter first name" />
                 </Form.Item>
               </Col>
@@ -1654,7 +2232,13 @@ const CRM: React.FC = () => {
                 </Form.Item>
               </Col>
               <Col xs={24} md={12}>
-                <Form.Item label="Last Name" name="lastName" rules={[{ required: true, message: 'Last name is required' }]}>
+                <Form.Item
+                  label="Last Name"
+                  name="lastName"
+                  rules={clientTypeWatch === 'INDIVIDUAL'
+                    ? [{ required: true, message: 'Last name is required' }]
+                    : []}
+                >
                   <Input placeholder="Enter last name" />
                 </Form.Item>
               </Col>
@@ -1924,7 +2508,13 @@ const CRM: React.FC = () => {
         footer={
           workflowPanelMode === 'edit' ? (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button onClick={() => { workflowViewData ? setWorkflowPanelMode('view') : setWorkflowDrawerOpen(false); }}>
+              <Button onClick={() => {
+                if (workflowViewData) {
+                  setWorkflowPanelMode('view');
+                } else {
+                  setWorkflowDrawerOpen(false);
+                }
+              }}>
                 Cancel
               </Button>
               <Button type="primary" loading={savingWorkflow} onClick={() => workflowForm.submit()}>
@@ -2199,18 +2789,46 @@ const CRM: React.FC = () => {
         className="crm-drawer"
         extra={
           kycPanelMode === 'view' ? (
-            <Button
-              icon={<PlusOutlined />}
-              onClick={() => {
-                kycForm.resetFields();
-                kycForm.setFieldsValue({ status: 'PENDING', riskFlag: 'NORMAL', remarks: '', documents: [] });
-                setKycLastRecord(null);
-                setKycLastValues(null);
-                setKycPanelMode('edit');
-              }}
-            >
-              New Submission
-            </Button>
+            <Space>
+              {kycLastRecord && (
+                <Button
+                  onClick={() => {
+                    setKycEditExisting(true);
+                    kycForm.setFieldsValue({
+                      status: (kycLastValues?.status ?? 'PENDING') as KycFormValues['status'],
+                      riskFlag: (kycLastValues?.riskFlag ?? 'NORMAL') as KycFormValues['riskFlag'],
+                      remarks: kycLastValues?.remarks ?? '',
+                      verifiedBy: kycLastValues?.verifiedBy ?? '',
+                      verifiedAt: kycLastValues?.verifiedAt ?? '',
+                      documents: kycLastValues?.documents ?? [],
+                    });
+                    setKycPanelMode('edit');
+                  }}
+                >
+                  Edit Existing
+                </Button>
+              )}
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setKycEditExisting(false);
+                  kycForm.resetFields();
+                  kycForm.setFieldsValue({
+                    status: 'PENDING',
+                    riskFlag: 'NORMAL',
+                    remarks: '',
+                    verifiedBy: '',
+                    verifiedAt: '',
+                    documents: [],
+                  });
+                  setKycLastRecord(null);
+                  setKycLastValues(null);
+                  setKycPanelMode('edit');
+                }}
+              >
+                New Submission
+              </Button>
+            </Space>
           ) : (
             <Button onClick={() => setKycDrawerOpen(false)}>Cancel</Button>
           )
@@ -2218,11 +2836,18 @@ const CRM: React.FC = () => {
         footer={
           kycPanelMode === 'edit' ? (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button onClick={() => { kycLastValues ? setKycPanelMode('view') : setKycDrawerOpen(false); }}>
+              <Button onClick={() => {
+                if (kycLastValues) {
+                  setKycPanelMode('view');
+                  setKycEditExisting(false);
+                } else {
+                  setKycDrawerOpen(false);
+                }
+              }}>
                 Cancel
               </Button>
               <Button type="primary" loading={savingKyc} onClick={() => kycForm.submit()}>
-                Submit KYC
+                {kycEditExisting ? 'Update KYC Record' : 'Submit KYC'}
               </Button>
             </div>
           ) : null
@@ -2322,9 +2947,24 @@ const CRM: React.FC = () => {
                     <Input.TextArea rows={3} placeholder="Review notes, reason for approval or rejection..." />
                   </Form.Item>
                 </Col>
+                {kycEditExisting && (
+                  <>
+                    <Col xs={24} md={12}>
+                      <Form.Item label="Verified By (UUID)" name="verifiedBy" rules={[uuidRule('Verified By')]}>
+                        <Input placeholder="55555555-5555-5555-5555-555555555555" />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <Form.Item label="Verified At" name="verifiedAt" rules={[isoDateRule('Verified At')]}>
+                        <Input type="datetime-local" />
+                      </Form.Item>
+                    </Col>
+                  </>
+                )}
               </Row>
             </div>
 
+            {!kycEditExisting && (
             <div className="crm-action-drawer-section">
               <div className="crm-action-drawer-section-title">Supporting Documents</div>
               <Form.List name="documents">
@@ -2348,15 +2988,11 @@ const CRM: React.FC = () => {
                                         { label: 'VAT Certificate', value: 'vat_certificate' },
                                         { label: 'Memorandum of Association', value: 'moa' },
                                         { label: 'Shareholder Register', value: 'shareholder_register' },
-                                        { label: 'Audited Accounts', value: 'audited_accounts' },
-                                        { label: 'Utility Bill', value: 'utility_bill' },
                                       ]
                                     : [
                                         { label: 'NIC Card', value: 'nic' },
                                         { label: 'Passport', value: 'passport' },
                                         { label: 'Driving Licence', value: 'driving_license' },
-                                        { label: 'Birth Certificate', value: 'birth_certificate' },
-                                        { label: 'Utility Bill', value: 'utility_bill' },
                                       ]
                                 }
                               />
@@ -2410,11 +3046,6 @@ const CRM: React.FC = () => {
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={8}>
-                            <Form.Item {...restField} name={[name, 'uploadedBy']} label="Uploaded By (UUID)" rules={[uuidRule('Uploaded By')]}>
-                              <Input placeholder="Agent UUID" />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={8}>
                             <Form.Item {...restField} name={[name, 'isVerified']} label="Verified?">
                               <Select options={[{ label: 'Yes', value: true }, { label: 'No', value: false }]} />
                             </Form.Item>
@@ -2435,6 +3066,7 @@ const CRM: React.FC = () => {
                 )}
               </Form.List>
             </div>
+            )}
           </Form>
         )}
         </Spin>

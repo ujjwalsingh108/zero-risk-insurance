@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { message } from 'antd';
 import { ApiError } from '../api/client';
 import { fetchMe, login as loginApi, logout as logoutApi } from '../api/auth';
@@ -136,7 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string) => {
     const response = await loginApi(email, password);
     setAccessToken(response.accessToken);
     setRefreshToken(response.refreshToken);
@@ -146,9 +146,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPermissionsLookup(resolved.lookup);
     setPermissionsSource(resolved.source);
     setEffectivePermissions(resolved.effectivePermissions);
-  };
+  }, []);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     await logoutApi();
     setAccessToken(null);
     setRefreshToken(null);
@@ -156,9 +156,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPermissionsLookup(emptyLookup);
     setPermissionsSource('none');
     setEffectivePermissions([]);
-  };
+  }, []);
 
-  const reloadPermissions = async () => {
+  const reloadPermissions = useCallback(async () => {
     if (!user) return;
 
     try {
@@ -170,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const text = error instanceof Error ? error.message : 'Unable to refresh permissions';
       message.error(text);
     }
-  };
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(() => ({
     accessToken,
@@ -193,12 +193,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isLoading,
     permissionsLookup,
     permissionsSource,
+    signIn,
+    signOut,
+    reloadPermissions,
     effectivePermissions,
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthContextValue {
   const context = useContext(AuthContext);
   if (!context) {
