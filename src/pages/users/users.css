@@ -1,55 +1,96 @@
+.users-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.users-page .table-card {
+  border-radius: 18px;
+}
+
 .users-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 18px 20px;
   border-bottom: 1px solid var(--c-border);
   flex-wrap: wrap;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
 }
 
 .users-search {
-  max-width: 420px;
+  max-width: 480px;
   min-width: 240px;
 }
 
+.users-page .users-search .ant-input-affix-wrapper,
+.users-page .users-toolbar .ant-select-selector {
+  min-height: 44px;
+  border-radius: 12px !important;
+}
+
 .users-skeleton-wrap {
-  padding: 16px;
+  padding: 20px;
 }
 
 .users-empty-wrap {
-  padding: 40px 16px;
+  padding: 52px 20px;
+}
+
+.users-page .ant-table-thead > tr > th {
+  padding-top: 14px !important;
+  padding-bottom: 14px !important;
+}
+
+.users-page .ant-table-tbody > tr > td {
+  padding-top: 16px !important;
+  padding-bottom: 16px !important;
 }
 
 .users-cards-grid {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 12px;
-  padding: 12px;
+  gap: 14px;
+  padding: 16px;
 }
 
 .users-card.ant-card {
-  border-radius: 12px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--c-border) !important;
 }
 
 .users-card .ant-card-body {
-  padding: 12px !important;
+  padding: 16px !important;
 }
 
 .users-card-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
 
 @media (max-width: 768px) {
+  .users-page {
+    gap: 12px;
+  }
+
   .users-toolbar {
-    padding: 12px;
+    padding: 14px;
   }
 
   .users-search {
     min-width: 100%;
     max-width: 100%;
+  }
+
+  .users-empty-wrap {
+    padding: 36px 14px;
+  }
+
+  .users-cards-grid {
+    gap: 10px;
+    padding: 12px;
   }
 }

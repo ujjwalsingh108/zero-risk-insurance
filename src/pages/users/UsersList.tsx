@@ -332,6 +332,7 @@ const UsersList: React.FC = () => {
 
   return (
     <>
+      <div className="users-page">
       <div className="page-header-row">
         <div>
           <div className="page-title">Users</div>
@@ -416,6 +417,7 @@ const UsersList: React.FC = () => {
             onRestore={(user) => setPendingStatusAction({ user, activate: true })}
           />
         )}
+      </div>
       </div>
 
       <UserForm

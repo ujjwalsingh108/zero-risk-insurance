@@ -827,11 +827,7 @@ const CRM: React.FC = () => {
   const clientsQuery = useQuery({
     queryKey: ['crm-clients', crmServerFilters],
     queryFn: async () => {
-      const data = await fetchClients({
-        ...crmServerFilters,
-        sortBy: 'createdAt',
-        order: 'desc',
-      });
+      const data = await fetchClients(crmServerFilters);
       return sortClientsByCreatedAtDesc(data.map(toCRMClient));
     },
     staleTime: 30_000,

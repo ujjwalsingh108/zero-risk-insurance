@@ -90,8 +90,6 @@ export interface ClientFilters {
   kycStatus?: KycStatus;
   limit?: number;
   offset?: number;
-  sortBy?: 'createdAt' | 'updatedAt';
-  order?: 'asc' | 'desc';
 }
 
 export async function fetchClients(filters: ClientFilters = {}): Promise<Client[]> {
@@ -104,8 +102,6 @@ export async function fetchClients(filters: ClientFilters = {}): Promise<Client[
     kycStatus: filters.kycStatus,
     limit: typeof filters.limit === 'number' ? String(filters.limit) : undefined,
     offset: typeof filters.offset === 'number' ? String(filters.offset) : undefined,
-    sortBy: filters.sortBy,
-    order: filters.order,
   });
   return request<Client[]>(`/clients${query}`);
 }
