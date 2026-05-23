@@ -473,6 +473,7 @@ export interface ClientDocumentVerification {
 }
 
 export interface ClientDocumentAlert {
+  id?: string;
   alertType?: string;
   alertDate?: string;
   isResolved?: boolean;
