@@ -30,6 +30,30 @@
   border-radius: 12px !important;
 }
 
+.users-page .users-search.ant-input-search .ant-input-group {
+  display: flex;
+  align-items: stretch;
+}
+
+.users-page .users-search.ant-input-search .ant-input-group .ant-input-affix-wrapper {
+  min-height: 44px;
+  border-radius: 12px 0 0 12px !important;
+}
+
+.users-page .users-search.ant-input-search .ant-input-group .ant-input-group-addon {
+  display: flex;
+}
+
+.users-page .users-search.ant-input-search .ant-input-search-button {
+  height: 44px;
+  min-width: 46px;
+  border-radius: 0 12px 12px 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0;
+}
+
 .users-skeleton-wrap {
   padding: 20px;
 }
