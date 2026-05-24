@@ -159,7 +159,7 @@ const Dashboard: React.FC = () => {
         </div>
         <div className="page-actions">
           <Button icon={<ReloadOutlined />} style={{ borderRadius: 8 }}>Refresh</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/policies/new')} style={{ borderRadius: 8 }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/policies')} style={{ borderRadius: 8 }}>
             New Policy
           </Button>
         </div>

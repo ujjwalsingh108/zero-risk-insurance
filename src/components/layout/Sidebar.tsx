@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   DashboardOutlined, TeamOutlined, SafetyCertificateOutlined,
-  FileTextOutlined, CarOutlined, HomeOutlined, AlertOutlined,
+  FileTextOutlined, AlertOutlined,
   CreditCardOutlined, SettingOutlined, RightOutlined,
   LogoutOutlined, UserOutlined, MenuFoldOutlined, MenuUnfoldOutlined, ApartmentOutlined, SwapOutlined,
 } from '@ant-design/icons';
@@ -47,26 +47,9 @@ const navConfig: NavSection[] = [
         label: 'Policies',
         icon: <FileTextOutlined />,
         children: [
-          { key: 'policy-list',   label: 'All Policies',  path: '/policies' },
-          { key: 'policy-detail', label: 'New Policy',    path: '/policies/new' },
-        ],
-      },
-      {
-        key: 'motor',
-        label: 'Motor Insurance',
-        icon: <CarOutlined />,
-        children: [
-          { key: 'motor-list',  label: 'Fleet Overview',    path: '/motor' },
-          { key: 'motor-quote', label: 'New Motor Quote',   path: '/motor/quote' },
-        ],
-      },
-      {
-        key: 'nonmotor',
-        label: 'Non-Motor',
-        icon: <HomeOutlined />,
-        children: [
-          { key: 'nm-list',  label: 'All Products',    path: '/non-motor' },
-          { key: 'nm-quote', label: 'New NM Quote',    path: '/non-motor/quote' },
+          { key: 'policies-list', label: 'All Policies', path: '/policies' },
+          { key: 'policies-motor', label: 'Motor Insurance', path: '/motor' },
+          { key: 'policies-nonmotor', label: 'Non-Motor', path: '/non-motor' },
         ],
       },
       {
