@@ -37,7 +37,7 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
-import { ApiError } from '../../api';
+import { ApiError, toNumber } from '../../api';
 import {
   createMotorPolicy,
   fetchMotorHolders,
@@ -87,14 +87,14 @@ interface MotorFormValues {
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function toMoney(value: number | string): string {
-  const parsed = Number(value);
+function toMoney(value: unknown): string {
+  const parsed = toNumber(value);
   return new Intl.NumberFormat('en-MU', {
     style: 'currency',
     currency: 'MUR',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(Number.isNaN(parsed) ? 0 : parsed);
+  }).format(parsed);
 }
 
 function toDate(value: string): string {
@@ -191,8 +191,8 @@ const statusOptions: Array<{ label: string; value: StatusFilter }> = [
 function normalizeMotorFormValues(policy: Policy): MotorFormValues {
   return {
     policyNumber: policy.policyNumber,
-    premiumAmount: Number(policy.premiumAmount),
-    coverageAmount: Number(policy.coverageAmount),
+    premiumAmount: toNumber(policy.premiumAmount),
+    coverageAmount: toNumber(policy.coverageAmount),
     startDate: policy.startDate.slice(0, 10),
     endDate: policy.endDate.slice(0, 10),
     holderId: policy.holderId,
@@ -282,8 +282,8 @@ const MotorInsurance: React.FC = () => {
       if (!matchesHolder) return false;
     }
 
-    const premium = Number(policy.premiumAmount);
-    const coverage = Number(policy.coverageAmount);
+    const premium = toNumber(policy.premiumAmount);
+    const coverage = toNumber(policy.coverageAmount);
     const startTs = new Date(policy.startDate).getTime();
     const endTs = new Date(policy.endDate).getTime();
 

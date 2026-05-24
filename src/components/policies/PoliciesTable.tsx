@@ -2,6 +2,7 @@ import React from 'react';
 import { Avatar, Button, Card, Dropdown, Empty, Space, Table } from 'antd';
 import { DeleteOutlined, EditOutlined, EyeOutlined, MoreOutlined } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
+import { toNumber } from '../../api';
 import type { ColumnsType } from 'antd/es/table';
 import type { Policy } from '../../api/types';
 import PolicyStatusBadge from './PolicyStatusBadge';
@@ -30,9 +31,8 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 });
 
-function toMoney(value: number | string): string {
-  const parsed = Number(value);
-  return currencyFormatter.format(Number.isNaN(parsed) ? 0 : parsed);
+function toMoney(value: unknown): string {
+  return currencyFormatter.format(toNumber(value));
 }
 
 function toDate(value: string): string {
@@ -146,7 +146,7 @@ const PoliciesTable: React.FC<PoliciesTableProps> = ({
       dataIndex: 'premiumAmount',
       key: 'premiumAmount',
       align: 'right',
-      sorter: (a, b) => Number(a.premiumAmount) - Number(b.premiumAmount),
+      sorter: (a, b) => toNumber(a.premiumAmount) - toNumber(b.premiumAmount),
       render: (value: Policy['premiumAmount']) => toMoney(value),
     },
     {
@@ -154,7 +154,7 @@ const PoliciesTable: React.FC<PoliciesTableProps> = ({
       dataIndex: 'coverageAmount',
       key: 'coverageAmount',
       align: 'right',
-      sorter: (a, b) => Number(a.coverageAmount) - Number(b.coverageAmount),
+      sorter: (a, b) => toNumber(a.coverageAmount) - toNumber(b.coverageAmount),
       render: (value: Policy['coverageAmount']) => toMoney(value),
     },
     {

@@ -22,6 +22,7 @@ import {
   fetchPolicies,
   fetchPolicyById,
   fetchUsers,
+  toNumber,
   updatePolicy,
 } from '../../api';
 import type {
@@ -55,8 +56,8 @@ function normalizePolicyFormValues(policy: Policy): PolicyFormValues {
     policyNumber: policy.policyNumber,
     type: policy.type,
     status: policy.status,
-    premiumAmount: Number(policy.premiumAmount),
-    coverageAmount: Number(policy.coverageAmount),
+    premiumAmount: toNumber(policy.premiumAmount),
+    coverageAmount: toNumber(policy.coverageAmount),
     startDate: policy.startDate.slice(0, 10),
     endDate: policy.endDate.slice(0, 10),
     holderId: policy.holderId,
@@ -114,14 +115,14 @@ function listQueryMatchesStatus(queryKey: readonly unknown[], status: PolicyStat
   return statusKey === 'ALL' || statusKey === status;
 }
 
-function toMoney(value: number | string): string {
-  const parsed = Number(value);
+function toMoney(value: unknown): string {
+  const parsed = toNumber(value);
   return new Intl.NumberFormat('en-MU', {
     style: 'currency',
     currency: 'MUR',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(Number.isNaN(parsed) ? 0 : parsed);
+  }).format(parsed);
 }
 
 function toDate(value: string): string {
