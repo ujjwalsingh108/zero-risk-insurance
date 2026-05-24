@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   DashboardOutlined, TeamOutlined, SafetyCertificateOutlined,
-  FileTextOutlined, CarOutlined, HomeOutlined, AlertOutlined,
+  FileTextOutlined, AlertOutlined,
   CreditCardOutlined, SettingOutlined, RightOutlined,
   LogoutOutlined, UserOutlined, MenuFoldOutlined, MenuUnfoldOutlined, ApartmentOutlined, SwapOutlined,
 } from '@ant-design/icons';
@@ -46,21 +46,10 @@ const navConfig: NavSection[] = [
         key: 'policies',
         label: 'Policies',
         icon: <FileTextOutlined />,
-        path: '/policies',
-      },
-      {
-        key: 'motor',
-        label: 'Motor Insurance',
-        icon: <CarOutlined />,
-        path: '/motor',
-      },
-      {
-        key: 'nonmotor',
-        label: 'Non-Motor',
-        icon: <HomeOutlined />,
         children: [
-          { key: 'nm-list',  label: 'All Products',    path: '/non-motor' },
-          { key: 'nm-quote', label: 'New NM Quote',    path: '/non-motor/quote' },
+          { key: 'policies-list', label: 'All Policies', path: '/policies' },
+          { key: 'policies-motor', label: 'Motor Insurance', path: '/motor' },
+          { key: 'policies-nonmotor', label: 'Non-Motor', path: '/non-motor' },
         ],
       },
       {

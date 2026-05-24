@@ -16,7 +16,6 @@ const breadcrumbMap: Record<string, string[]> = {
   '/policies':     ['Underwriting', 'Policies'],
   '/motor':        ['Underwriting', 'Motor Insurance'],
   '/non-motor':    ['Underwriting', 'Non-Motor Insurance'],
-  '/non-motor/quote': ['Underwriting', 'Non-Motor', 'New Quote'],
   '/claims':       ['Operations', 'Claims'],
   '/claims/file':  ['Operations', 'Claims', 'File a Claim'],
   '/claims/track': ['Operations', 'Claims', 'Track Claims'],
