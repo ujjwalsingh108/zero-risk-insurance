@@ -52,10 +52,7 @@ const navConfig: NavSection[] = [
         key: 'motor',
         label: 'Motor Insurance',
         icon: <CarOutlined />,
-        children: [
-          { key: 'motor-list',  label: 'Fleet Overview',    path: '/motor' },
-          { key: 'motor-quote', label: 'New Motor Quote',   path: '/motor/quote' },
-        ],
+        path: '/motor',
       },
       {
         key: 'nonmotor',

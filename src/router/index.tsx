@@ -9,7 +9,6 @@ import Dashboard from '../pages/dashboard/Dashboard';
 import UsersList from '../pages/users/UsersList';
 import PolicyList from '../pages/policies/PolicyList';
 import MotorInsurance from '../pages/motor/MotorInsurance';
-import QuoteFlow from '../pages/motor/QuoteFlow';
 import NonMotorInsurance from '../pages/nonmotor/NonMotorInsurance';
 import ClaimsList from '../pages/claims/ClaimsList';
 import FileClaim from '../pages/claims/FileClaim';
@@ -58,7 +57,6 @@ const AppRouter: React.FC = () => (
 
       {/* Motor */}
       <Route path="/motor" element={<MotorInsurance />} />
-      <Route path="/motor/quote" element={<QuoteFlow />} />
 
       {/* Non-Motor */}
       <Route path="/non-motor" element={<NonMotorInsurance />} />
