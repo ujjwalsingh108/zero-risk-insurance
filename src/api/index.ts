@@ -13,6 +13,7 @@ import type {
   CreateDocumentAlertPayload,
   CreateDocumentTypePayload,
   CreateDocumentVerificationPayload,
+  CreatePolicyPayload,
   CreateRiskFactorPayload,
   DocumentType,
   KycActionPayload,
@@ -28,6 +29,7 @@ import type {
   UpdateClientPayload,
   UpdateDocumentAlertPayload,
   UpdateDocumentTypePayload,
+  UpdatePolicyPayload,
   UpdateRiskFactorPayload,
   VerifyOtpPayload,
   WorkflowPayload,
@@ -79,6 +81,39 @@ export async function verifyOtp(payload: VerifyOtpPayload): Promise<{ message: s
 export async function fetchPolicies(status?: PolicyStatus): Promise<Policy[]> {
   const query = makeQuery({ status });
   return request<Policy[]>(`/policies${query}`);
+}
+
+export async function fetchPolicyById(policyId: string): Promise<Policy> {
+  return request<Policy>(`/policies/${policyId}`);
+}
+
+export async function createPolicy(payload: CreatePolicyPayload): Promise<Policy> {
+  return request<Policy>(
+    '/policies',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function updatePolicy(policyId: string, payload: UpdatePolicyPayload): Promise<Policy> {
+  return request<Policy>(
+    `/policies/${policyId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function deletePolicy(policyId: string): Promise<{ message: string }> {
+  return request<{ message: string }>(
+    `/policies/${policyId}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export interface ClientFilters {

@@ -325,6 +325,29 @@ export interface Policy {
   };
 }
 
+export interface CreatePolicyPayload {
+  policyNumber: string;
+  type: PolicyType;
+  premiumAmount: number;
+  coverageAmount: number;
+  startDate: string;
+  endDate: string;
+  holderId: string;
+  notes?: string;
+}
+
+export interface UpdatePolicyPayload {
+  policyNumber?: string;
+  type?: PolicyType;
+  status?: PolicyStatus;
+  premiumAmount?: number;
+  coverageAmount?: number;
+  startDate?: string;
+  endDate?: string;
+  holderId?: string;
+  notes?: string;
+}
+
 export interface Client {
   id: string;
   clientType: ClientType;

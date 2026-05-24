@@ -1,0 +1,131 @@
+.policies-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.policies-toolbar {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--c-border);
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+}
+
+.policies-filters-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.policies-filter-search {
+  min-height: 44px;
+}
+
+.policies-filter-item {
+  min-height: 44px;
+}
+
+.policies-filter-item .ant-select-selector,
+.policies-filter-search {
+  min-height: 44px !important;
+  border-radius: 10px !important;
+}
+
+.policies-filters-mobile-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+
+.policies-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 12px;
+}
+
+.policies-card.ant-card {
+  border-radius: 12px !important;
+  border: 1px solid var(--c-border) !important;
+}
+
+.policies-card .ant-card-body {
+  padding: 14px !important;
+}
+
+.policies-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.policies-card-number {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--c-primary);
+}
+
+.policies-card-holder {
+  color: var(--c-text-3);
+  font-size: 12px;
+}
+
+.policies-card-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.policies-card-meta-row span {
+  color: var(--c-text-3);
+  font-size: 12px;
+}
+
+.policies-card-meta-row strong {
+  color: var(--c-text-2);
+  font-size: 13px;
+}
+
+.policies-holder-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.policies-holder-cell small {
+  color: var(--c-text-3);
+  font-size: 11px;
+}
+
+.policies-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1024px) {
+  .policies-filters-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .policies-filter-search {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 768px) {
+  .policies-page {
+    gap: 10px;
+  }
+
+  .policies-toolbar {
+    padding: 12px;
+  }
+
+  .policies-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
