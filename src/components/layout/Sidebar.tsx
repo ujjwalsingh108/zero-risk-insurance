@@ -46,10 +46,7 @@ const navConfig: NavSection[] = [
         key: 'policies',
         label: 'Policies',
         icon: <FileTextOutlined />,
-        children: [
-          { key: 'policy-list',   label: 'All Policies',  path: '/policies' },
-          { key: 'policy-detail', label: 'New Policy',    path: '/policies/new' },
-        ],
+        path: '/policies',
       },
       {
         key: 'motor',
