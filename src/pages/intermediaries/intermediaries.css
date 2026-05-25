@@ -1,0 +1,151 @@
+.intermediaries-shell {
+  display: grid;
+  gap: 14px;
+}
+
+.intermediaries-filters {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.4fr) repeat(3, minmax(140px, 1fr)) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.intermediaries-filters.compact {
+  grid-template-columns: 1fr;
+}
+
+.intermediaries-chip-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.intermediary-link-btn {
+  padding-inline: 0;
+  font-weight: 600;
+}
+
+.intermediaries-table-hint {
+  padding: 10px 12px;
+  color: #64748b;
+  font-size: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.intermediary-row-selected td {
+  background: #eff6ff !important;
+}
+
+.intermediaries-detail-card {
+  position: sticky;
+  top: 8px;
+}
+
+.metadata-box {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.detail-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.intermediary-subcard {
+  border: 1px solid #e2e8f0;
+}
+
+.intermediary-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.intermediary-card {
+  border: 1px solid #dbe4ee;
+}
+
+.intermediary-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.intermediary-card-name {
+  font-size: 13px;
+  color: #334155;
+}
+
+.intermediary-card-meta {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+  color: #475569;
+  font-size: 12px;
+}
+
+.intermediary-card-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.intermediary-card-stats {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.transfer-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.transfers-toolbar {
+  padding: 12px;
+  margin-bottom: 6px;
+}
+
+@media (max-width: 1100px) {
+  .intermediaries-filters {
+    grid-template-columns: repeat(2, minmax(180px, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .intermediaries-shell {
+    gap: 10px;
+  }
+
+  .intermediaries-detail-card {
+    position: static;
+  }
+
+  .transfer-footer-actions {
+    position: sticky;
+    bottom: 0;
+    background: #ffffff;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
