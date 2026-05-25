@@ -42,7 +42,7 @@ export interface Intermediary {
   type: IntermediaryType;
   status: IntermediaryStatus;
   legalName: string;
-  displayName: string;
+  displayName: string | null;
   fscNumber: string | null;
   registrationNumber: string | null;
   taxId: string | null;
@@ -54,6 +54,16 @@ export interface Intermediary {
   city: string | null;
   country: string | null;
   userId?: string | null;
+  user?: {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    role?: UserRole;
+  } | null;
+  licensesCount?: number;
+  policiesCount?: number;
+  commissionRatesCount?: number;
   metadata?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
@@ -62,9 +72,9 @@ export interface Intermediary {
 export interface CreateIntermediaryPayload {
   code: string;
   type: IntermediaryType;
-  status: IntermediaryStatus;
+  status?: IntermediaryStatus;
   legalName: string;
-  displayName: string;
+  displayName?: string;
   fscNumber?: string;
   registrationNumber?: string;
   taxId?: string;
@@ -92,9 +102,15 @@ export interface IntermediaryLicense {
   documentName: string;
   documentType: string;
   fileUrl: string;
-  issueDate: string;
-  expiryDate: string;
+  issueDate: string | null;
+  expiryDate: string | null;
   isVerified: boolean;
+  uploadedBy?: {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+  } | null;
   createdAt: string;
 }
 
@@ -102,9 +118,9 @@ export interface CreateIntermediaryLicensePayload {
   documentName: string;
   documentType: string;
   fileUrl: string;
-  issueDate: string;
-  expiryDate: string;
-  isVerified: boolean;
+  issueDate?: string;
+  expiryDate?: string;
+  isVerified?: boolean;
 }
 
 export interface IntermediaryCommissionRate {
@@ -114,6 +130,7 @@ export interface IntermediaryCommissionRate {
   commissionPercent: number;
   effectiveDate: string;
   isActive: boolean;
+  deactivatedAt?: string | null;
   deactivatedReason?: string | null;
   createdAt: string;
 }
@@ -135,6 +152,8 @@ export interface IntermediaryPortfolioSummary {
 export interface IntermediaryPortfolioPolicy {
   id: string;
   policyNumber: string;
+  policyType?: string;
+  businessClass?: InsuranceBusinessClass;
   status: PolicyStatus;
   premiumAmount: number | string;
   coverageAmount: number | string;
@@ -149,10 +168,14 @@ export interface IntermediaryPortfolioPolicy {
 export interface IntermediaryCommissionStatementRow {
   policyId: string;
   policyNumber: string;
+  policyType?: string;
   businessClass: InsuranceBusinessClass;
   premiumAmount: number;
-  commissionPercent: number;
-  estimatedCommission: number;
+  commissionPercent?: number;
+  appliedRatePercent?: number;
+  estimatedCommission?: number;
+  estimatedCommissionAmount?: number;
+  status?: PolicyStatus;
   statementDate: string;
 }
 
@@ -174,10 +197,24 @@ export interface PortfolioTransferRecord {
   id: string;
   sourceIntermediaryId: string;
   targetIntermediaryId: string;
+  sourceIntermediary?: Pick<Intermediary, 'id' | 'code' | 'legalName' | 'displayName'>;
+  targetIntermediary?: Pick<Intermediary, 'id' | 'code' | 'legalName' | 'displayName'>;
   transferScope: TransferScope;
   policyIds: string[];
+  itemsTransferred?: number;
+  transferredPolicies?: Array<{
+    id: string;
+    policyNumber?: string;
+  }>;
   clientReferences?: Record<string, string>;
   notes?: string;
+  requestedBy?: {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+  };
+  executedAt?: string;
   createdAt: string;
   createdById?: string;
 }
