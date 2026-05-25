@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  SearchOutlined, BellOutlined, QuestionCircleOutlined,
-  SettingOutlined, UserOutlined, LogoutOutlined, PlusOutlined,
+  BellOutlined,
+  SettingOutlined, UserOutlined, LogoutOutlined,
   MenuOutlined,
 } from '@ant-design/icons';
-import { Badge, Dropdown, Button } from 'antd';
+import { Badge, Dropdown } from 'antd';
 import type { MenuProps } from 'antd';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -25,12 +25,6 @@ const breadcrumbMap: Record<string, string[]> = {
   '/rbac':         ['Account', 'Access Control'],
   '/settings':     ['Account', 'Settings'],
 };
-
-const quickActions: MenuProps['items'] = [
-  { key: 'policy',  label: 'New Policy',    icon: <UserOutlined /> },
-  { key: 'claim',   label: 'File a Claim',  icon: <BellOutlined /> },
-  { key: 'quote',   label: 'Generate Quote' },
-];
 
 const notifItems: MenuProps['items'] = [
   {
@@ -76,7 +70,6 @@ const TopNav: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { signOut } = useAuth();
-  const [search, setSearch] = useState('');
 
   const crumbs = breadcrumbMap[location.pathname] ?? ['Zero-Risk Insurance'];
 
@@ -110,35 +103,9 @@ const TopNav: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => {
           ))}
         </nav>
 
-        {/* Search */}
-        <div className="topnav-search">
-          <SearchOutlined className="ts-icon" />
-          <input
-            placeholder="Search policies, clients, claims…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
       </div>
 
       <div className="topnav-right">
-        {/* Quick Add */}
-        <Dropdown menu={{ items: quickActions }} trigger={['click']}>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            size="small"
-            style={{ borderRadius: 8, fontWeight: 600, height: 34 }}
-          >
-            New
-          </Button>
-        </Dropdown>
-
-        {/* Help */}
-        <button className="topnav-icon-btn">
-          <QuestionCircleOutlined style={{ fontSize: 17 }} />
-        </button>
-
         {/* Notifications */}
         <Dropdown
           menu={{ items: notifItems }}
